@@ -20,45 +20,10 @@ jobs:
       - name: Install Wrangler
         run: npm i -g wrangler@latest
 
-      - name: Inject required secrets to Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
-          JWT_TOKEN: ${{ secrets.JWT_TOKEN }}
-          MAIL_DOMAIN: ${{ secrets.MAIL_DOMAIN }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          GUEST_PASSWORD: ${{ secrets.GUEST_PASSWORD }}
-          REPO_URL: ${{ secrets.REPO_URL }}
-          SITE_NAME: ${{ secrets.SITE_NAME }}
-          FOOTER_TEXT: ${{ secrets.FOOTER_TEXT }}
-          FORWARD_RULES: ${{ secrets.FORWARD_RULES }}
-        run: |
-          set -euo pipefail
-
-          # 必需变量缺失则立即失败，绝不写入空值覆盖线上配置
-          missing=""
-          for v in ADMIN_PASSWORD JWT_TOKEN MAIL_DOMAIN; do
-            if [ -z "${!v:-}" ]; then
-              missing="$missing $v"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::缺少必需的 GitHub Secret:$missing。已中止部署以避免清空线上配置。"
-            exit 1
-          fi
-
-          # 使用 printf '%s' 避免尾部换行被写进 secret
-          printf '%s' "$ADMIN_PASSWORD" | wrangler secret put ADMIN_PASSWORD
-          printf '%s' "$JWT_TOKEN"      | wrangler secret put JWT_TOKEN
-          printf '%s' "$MAIL_DOMAIN"    | wrangler secret put MAIL_DOMAIN
-
-          if [ -n "${RESEND_API_KEY:-}" ]; then printf '%s' "$RESEND_API_KEY" | wrangler secret put RESEND_API_KEY; fi
-          if [ -n "${GUEST_PASSWORD:-}" ]; then printf '%s' "$GUEST_PASSWORD" | wrangler secret put GUEST_PASSWORD; fi
-          if [ -n "${REPO_URL:-}" ]; then printf '%s' "$REPO_URL" | wrangler secret put REPO_URL; fi
-          if [ -n "${SITE_NAME:-}" ]; then printf '%s' "$SITE_NAME" | wrangler secret put SITE_NAME; fi
-          if [ -n "${FOOTER_TEXT:-}" ]; then printf '%s' "$FOOTER_TEXT" | wrangler secret put FOOTER_TEXT; fi
-          if [ -n "${FORWARD_RULES:-}" ]; then printf '%s' "$FORWARD_RULES" | wrangler secret put FORWARD_RULES; fi
+      # 注意：变量/密钥（MAIL_DOMAIN、ADMIN_PASSWORD、JWT_TOKEN 等）只在
+      # Cloudflare Dashboard → Worker → Settings → Variables and Secrets 中
+      # 设置一次为 Secret（加密）类型即可，加密 Secret 不受 wrangler deploy 影响、
+      # 跨部署永久保留。CI 不再注入 secret，避免与版本化部署（Worker Versions）冲突。
 
       - name: Deploy Worker
         env:

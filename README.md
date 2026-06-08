@@ -79,29 +79,26 @@
 2. **配置邮件路由**（收件必需）：域名 → Email Routing → Catch-all → 绑定 Worker
 3. **配置发件**（可选）：参考 [Resend 配置教程](docs/resend.md)
 
-> 使用 Git 集成部署时，请在 Workers → Settings → Variables 中手动配置环境变量
+> ⚠️ 防止“部署后变量丢失”（核心原则：变量在 Dashboard 设一次为 Secret，CI 只负责部署）
 >
-> ⚠️ 防止“部署后变量丢失”
-> 0. **务必把 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN` 设为 Secret（加密）类型，不要用 Plaintext（明文）类型**。
->    这是最常见的丢失原因：明文变量会被 `wrangler deploy` 当作部署包的一部分，按 `wrangler.toml` 对账，由于本项目 toml 没有 `[vars]`，每次部署会把手填的明文变量清空；而 Secret 不受 deploy 影响、跨部署持久。
->    若你已在 Dashboard 填成 Plaintext，请改用下方「CI 持久注入」灌成 Secret，再删除同名的 Plaintext 行。
-> 1. 保持 `wrangler.toml` 不包含 `[vars]`（本项目已处理）
-> 2. 不要随意修改 Worker 名称 `name`，避免发布到新脚本导致看起来像“变量被清空”
-> 3. 每次发布后在 Dashboard → Worker → Settings 核对绑定，确认存在 `TEMP_MAIL_DB`、`MAIL_EML`、`MAIL_DOMAIN`、`JWT_TOKEN`
-> 4. 访问 `/api/runtime-config-health`，确认 `success=true`；若为 `503`，按返回 `missing` 字段补齐变量/绑定
+> 1. **把 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN` 在 Dashboard → Worker → Settings → Variables and Secrets 中设为 Secret（加密）类型，不要用 Plaintext（明文）类型**。
+>    这是最常见的丢失根因：明文变量会被 `wrangler deploy` 按 `wrangler.toml` 对账，由于本项目 toml 没有 `[vars]`，每次部署会把手填的明文变量清空；而 **加密 Secret 不受 deploy 影响、跨部署永久保留**。
+>    若你已填成 Plaintext，删掉该行，重新以 Secret 类型添加同名变量即可。
+> 2. 保持 `wrangler.toml` 不包含 `[vars]`（本项目已处理）
+> 3. 不要随意修改 Worker 名称 `name`，避免发布到新脚本导致看起来像“变量被清空”
+> 4. 每次发布后在 Dashboard → Worker → Settings 核对绑定，确认存在 `TEMP_MAIL_DB`、`MAIL_EML`、`MAIL_DOMAIN`、`JWT_TOKEN`
+> 5. 访问 `/api/runtime-config-health`，确认 `success=true`；若为 `503`，按返回 `missing` 字段补齐变量/绑定
 
-### CI 持久注入部署（推荐，彻底规避变量丢失）
+### CI 自动部署（推荐）
 
-仓库已提供 GitHub Actions 工作流 [`deploy-worker.yml`](.github/workflows/deploy-worker.yml)。
+仓库已提供 GitHub Actions 工作流 [`deploy-worker.yml`](.github/workflows/deploy-worker.yml)。**变量在 Dashboard 设一次即可，CI 只负责部署**（这样不会与 Cloudflare 的版本化部署 Worker Versions 冲突）。
 
-1. 在 GitHub 仓库 → Settings → Secrets and variables → Actions 中添加：
-   - 必填：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`ADMIN_PASSWORD`、`JWT_TOKEN`、`MAIL_DOMAIN`
-   - 可选：`RESEND_API_KEY`、`GUEST_PASSWORD`、`REPO_URL`、`SITE_NAME`、`FOOTER_TEXT`、`FORWARD_RULES`
+1. 在 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 中，把 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN`（及可选的 `RESEND_API_KEY` 等）设为 **Secret（加密）类型**。设一次即永久保留。
+2. 在 GitHub 仓库 → Settings → Secrets and variables → Actions 中只需添加部署凭证：
+   - 必填：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`
    - 可选健康检查地址：`WORKER_HEALTH_URL`（例如 `https://your-worker.example.workers.dev`）
-2. 推送到 `main` 分支后自动部署，部署前会用 `wrangler secret put` 把必需变量重新注入为 **Secret（加密）类型**，彻底规避明文变量被 deploy 清空。
-   - 若 GitHub Secret 缺失，工作流会直接报错中止，**不会**写空值覆盖线上配置。
-   - 首次跑通后，请到 Dashboard 删除同名的旧 **Plaintext** 变量行，只保留 Secret 版本，避免两套同名变量混淆。
-3. 部署后访问 `/api/runtime-config-health`，若返回 `success=true` 即表示运行时配置完整。
+3. 推送到 `main` 分支后自动执行 `wrangler deploy`。由于运行时变量已是加密 Secret，部署不会触碰它们。
+4. 部署后访问 `/api/runtime-config-health`，若返回 `success=true` 即表示运行时配置完整。
 
 ### 环境变量
 
