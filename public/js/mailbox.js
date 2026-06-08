@@ -104,22 +104,25 @@ async function initAuth() {
 }
 
 // 加载邮件列表
-async function loadEmails() {
-  if (els.listLoading) els.listLoading.style.display = 'flex';
-  if (els.emailList) els.emailList.innerHTML = generateSkeletonList(5);
-  
+async function loadEmails(silent = false) {
+  // silent=true 用于后台自动刷新：不显示骨架屏，避免每次轮询都销毁/重建整个列表
+  if (!silent) {
+    if (els.listLoading) els.listLoading.style.display = 'flex';
+    if (els.emailList) els.emailList.innerHTML = generateSkeletonList(5);
+  }
+
   try {
     const r = await api(`/api/emails?mailbox=${encodeURIComponent(currentMailbox)}`);
     emails = await r.json();
     if (!Array.isArray(emails)) emails = [];
-    
+
     renderEmails();
     updateCounts();
   } catch(e) {
     console.error('加载邮件失败:', e);
-    showToast('加载失败', 'error');
+    if (!silent) showToast('加载失败', 'error');
   } finally {
-    if (els.listLoading) els.listLoading.style.display = 'none';
+    if (!silent && els.listLoading) els.listLoading.style.display = 'none';
   }
 }
 
@@ -135,17 +138,27 @@ function renderEmails() {
   
   if (!pageItems.length) {
     els.emailList.innerHTML = '';
+    els.emailList.dataset.renderSig = '';
     if (els.emptyState) els.emptyState.style.display = 'block';
     if (els.listPager) els.listPager.style.display = 'none';
   } else {
-    renderEmailList(pageItems, els.emailList);
+    // 签名防重绘：内容未变化时跳过 DOM 重建与事件重绑，避免后台轮询持续制造 GC 压力
+    const signature = pageItems
+      .map(e => `${e.id}|${e.received_at || e.created_at || ''}|${e.is_read ? 1 : 0}|${e.subject || ''}`)
+      .join('||');
+
+    if (els.emailList.dataset.renderSig !== signature) {
+      renderEmailList(pageItems, els.emailList);
+      els.emailList.dataset.renderSig = signature;
+
+      // 绑定点击事件（仅在实际重绘后执行）
+      els.emailList.querySelectorAll('.email-item').forEach(item => {
+        item.onclick = () => showEmail(item.dataset.emailId);
+      });
+    }
+
     if (els.emptyState) els.emptyState.style.display = 'none';
-    
-    // 绑定点击事件
-    els.emailList.querySelectorAll('.email-item').forEach(item => {
-      item.onclick = () => showEmail(item.dataset.emailId);
-    });
-    
+
     // 分页
     if (els.listPager) els.listPager.style.display = total > pageSize ? 'flex' : 'none';
     if (els.pageInfo) els.pageInfo.textContent = `${currentPage} / ${totalPages}`;
@@ -190,17 +203,30 @@ async function showEmail(id) {
 }
 
 // 自动刷新
+let refreshIntervalMs = 15000;
+
 function startAutoRefresh() {
   stopAutoRefresh();
-  const interval = parseInt(els.refreshInterval?.value || '15', 10) * 1000;
-  if (els.autoRefresh?.checked) {
-    autoRefreshTimer = setInterval(loadEmails, interval);
+  refreshIntervalMs = parseInt(els.refreshInterval?.value || '15', 10) * 1000;
+  // 页面不可见时不启动定时器，等切回前台再由 visibilitychange 拉起
+  if (els.autoRefresh?.checked && !document.hidden) {
+    autoRefreshTimer = setInterval(() => loadEmails(true), refreshIntervalMs);
   }
 }
 
 function stopAutoRefresh() {
   if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
 }
+
+// 页面可见性控制：标签页切到后台时停掉轮询，省 CPU 和内存；切回前台立即刷新一次并恢复轮询
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopAutoRefresh();
+  } else if (els.autoRefresh?.checked) {
+    loadEmails(true);
+    startAutoRefresh();
+  }
+});
 
 // 对话框状态
 let dialogResolver = null;
@@ -255,7 +281,7 @@ async function deleteEmail(id) {
   try {
     await api(`/api/email/${id}`, { method: 'DELETE' });
     showToast('已删除', 'success');
-    els.emailModal?.classList.remove('show');
+    closeEmailModal();
     loadEmails();
   } catch(e) { showToast('删除失败', 'error'); }
 }
@@ -342,8 +368,13 @@ els.refreshEmailsBtn?.addEventListener('click', async () => {
 els.prevPageBtn?.addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderEmails(); }});
 els.nextPageBtn?.addEventListener('click', () => { const totalPages = Math.ceil(filterEmails(emails, keyword).length / pageSize); if (currentPage < totalPages) { currentPage++; renderEmails(); }});
 
-els.modalCloseBtn?.addEventListener('click', () => els.emailModal?.classList.remove('show'));
-els.emailModal?.addEventListener('click', e => { if (e.target === els.emailModal) els.emailModal.classList.remove('show'); });
+// 关闭邮件弹窗：清空内容以销毁 iframe（HTML 邮件正文），释放其加载的远程资源占用的内存
+function closeEmailModal() {
+  els.emailModal?.classList.remove('show');
+  if (els.modalContent) els.modalContent.innerHTML = '';
+}
+els.modalCloseBtn?.addEventListener('click', closeEmailModal);
+els.emailModal?.addEventListener('click', e => { if (e.target === els.emailModal) closeEmailModal(); });
 
 els.autoRefresh?.addEventListener('change', startAutoRefresh);
 els.refreshInterval?.addEventListener('change', startAutoRefresh);

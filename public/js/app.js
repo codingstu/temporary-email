@@ -177,8 +177,13 @@ if (els.logout) els.logout.addEventListener('click', async () => {
   try { await fetch('/api/logout', { method: 'POST' }); } catch(_) {}
   location.replace('/html/login.html');
 });
-if (els.modalClose) els.modalClose.onclick = () => els.modal?.classList.remove('show');
-els.modal?.addEventListener('click', (e) => { if (e.target === els.modal) els.modal.classList.remove('show'); });
+// 关闭邮件弹窗：清空内容以销毁 iframe（srcdoc 渲染的 HTML 邮件），释放其加载的远程图片/资源占用的内存
+function closeEmailModal() {
+  els.modal?.classList.remove('show');
+  if (els.modalContent) els.modalContent.innerHTML = '';
+}
+if (els.modalClose) els.modalClose.onclick = closeEmailModal;
+els.modal?.addEventListener('click', (e) => { if (e.target === els.modal) closeEmailModal(); });
 
 // 视图切换
 if (els.tabInbox) els.tabInbox.onclick = () => { setView(false); els.tabInbox.classList.add('active'); els.tabSent?.classList.remove('active'); if (els.boxTitle) els.boxTitle.textContent = '收件箱'; if (els.boxIcon) els.boxIcon.textContent = '📥'; resetPager(els); refresh(); };
