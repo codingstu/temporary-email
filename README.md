@@ -26,8 +26,9 @@
 <details>
 <summary><strong>V4.9</strong>（当前版本）- 部署稳定性与移动端体验</summary>
 
-- 修复 Cloudflare 明文变量被 `wrangler deploy` 清空导致的"部署后配置丢失"，CI 改为以 `wrangler secret put` 持久注入为 Secret 类型
-- CI 增加必需变量空值守卫，缺失时立即中止部署，避免空值覆盖线上配置
+- 定位并修复"部署后配置丢失"根因：Dashboard 手填的明文(Plaintext)变量会被 `wrangler deploy` 按 `wrangler.toml` 对账清空；改为将 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN` 在 Dashboard 设为 Secret(加密)类型，一次设置永久保留、部署不再清空
+- 调整 CI 策略：运行时变量在 Dashboard 设一次，GitHub Actions 只负责 `wrangler deploy`，避免与 Cloudflare 版本化部署(Worker Versions)冲突
+- CI Node 版本升级至 22 以满足最新 wrangler 要求，并保留 `/api/runtime-config-health` 部署后健康检查
 - 长邮箱地址支持换行完整显示，不再被裁切
 - 统一移动端媒体查询断点至 900px，消除 768/900 断点冲突
 - 自动刷新在页面隐藏时暂停 1s 轮询计时，可见时自动恢复，减少后台无效计时
