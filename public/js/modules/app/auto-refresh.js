@@ -18,11 +18,20 @@ let lastRefreshTime = 0;
 export function initVisibilityTracking() {
   document.addEventListener('visibilitychange', () => {
     isPageVisible = !document.hidden;
-    if (isPageVisible && isAutoRefreshEnabled) {
-      // 页面变为可见时，如果距离上次刷新超过间隔时间，立即刷新
-      const now = Date.now();
-      if (now - lastRefreshTime > AUTO_REFRESH_INTERVAL) {
+    if (isPageVisible) {
+      // 页面变为可见：恢复 tick 定时器，避免隐藏期间空转
+      if (isAutoRefreshEnabled && !autoRefreshInterval) {
+        startTick();
+      }
+      // 距离上次刷新超过间隔时间则立即刷新一次
+      if (isAutoRefreshEnabled && Date.now() - lastRefreshTime > AUTO_REFRESH_INTERVAL) {
         triggerRefresh(true);
+      }
+    } else {
+      // 页面隐藏：停掉 tick，省掉每秒空转
+      if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
       }
     }
   });
@@ -56,6 +65,18 @@ async function triggerRefresh(force = false) {
 }
 
 /**
+ * 启动 tick 定时器（1s 心跳，由上层判断是否真正发起请求）
+ */
+function startTick() {
+  if (autoRefreshInterval) return;
+  autoRefreshInterval = setInterval(() => {
+    if (isPageVisible && isAutoRefreshEnabled) {
+      triggerRefresh(false);
+    }
+  }, 1000);
+}
+
+/**
  * 启动自动刷新
  * @param {Function} callback - 刷新回调函数
  */
@@ -67,12 +88,10 @@ export function startAutoRefresh(callback) {
   stopAutoRefresh();
   isAutoRefreshEnabled = true;
 
-  // 1s Tick：由上层控制倒计时与是否真正发起请求，避免多个计时器并行导致 UI 抖动
-  autoRefreshInterval = setInterval(() => {
-    if (isPageVisible && isAutoRefreshEnabled) {
-      triggerRefresh(false);
-    }
-  }, 1000);
+  // 页面隐藏时不启动 tick，等恢复可见再由 visibilitychange 拉起
+  if (isPageVisible) {
+    startTick();
+  }
 }
 
 /**

@@ -231,7 +231,7 @@ code,
 }
 
 /* 移动端触摸优化 - 防止长按选择 */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   button,
   .btn,
   .sidebar-toggle-btn,
@@ -1180,7 +1180,7 @@ body::after{
 }
 
 /* 移动端响应式调整 */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .sidebar {
     min-width: 0;
     width: 100%;
@@ -1289,7 +1289,7 @@ body::after{
 }
 
 /* 桌面端隐藏手机专用开关 */
-@media (min-width: 769px) {
+@media (min-width: 901px) {
   #mb-toggle{ display:none; }
   #config-toggle{ display:none; }
 }
@@ -1746,6 +1746,15 @@ body::after{
   justify-content: center;
   backdrop-filter: var(--blur-sm);
   -webkit-backdrop-filter: var(--blur-sm);
+}
+
+/* 邮箱地址：允许长地址换行完整显示，避免被裁切 */
+.email-text{
+  display: inline-block;
+  max-width: 100%;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .custom-overlay{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:12px; background: rgba(255,255,255,0.75); backdrop-filter: blur(2px); padding:12px; }
@@ -2959,7 +2968,7 @@ select:disabled{
 }
 
 /* 响应式设计 */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .container{
     grid-template-columns: 1fr;
     gap: 20px;
