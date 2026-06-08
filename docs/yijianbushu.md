@@ -18,6 +18,9 @@
 
 #### 5.1 防止“部署后变量丢失”（强烈建议）
 
+0. **务必把 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN` 设为 Secret（加密）类型，不要用 Plaintext（明文）类型。**
+   这是最常见的丢失原因：明文变量会被 `wrangler deploy` 当作部署包的一部分，按 `wrangler.toml` 对账；由于本项目 toml 没有 `[vars]`，每次部署都会把手填的明文变量清空。而 Secret 不受 deploy 影响、跨部署持久。
+   若你已填成 Plaintext，请用下方第 8 步「CI 持久注入」把它们灌成 Secret，确认生效后再删除 Dashboard 里同名的 Plaintext 行。
 1. `wrangler.toml` 不要添加 `[vars]`（会覆盖 Dashboard Variables/Secrets）
 2. 不要频繁改 Worker 名称 `name`，否则会发布到新脚本，表现为“原变量消失”
 3. 每次发布后，立刻在 Worker → Settings → Variables and Secrets 检查以下绑定是否存在：
