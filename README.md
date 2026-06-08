@@ -2,7 +2,7 @@
 
 一个基于 Cloudflare Workers + D1 + R2 构建的**开源临时邮箱服务**，支持邮件接收、发送、转发、用户管理等完整功能。
 
-**当前版本：V4.8** - 新增单个邮件转发和收藏功能
+**当前版本：V4.9** - 部署变量防丢失、移动端体验与性能优化
 
 `转发的地址需要在cloudflare Email Addresses中验证`
 
@@ -24,7 +24,17 @@
 ## 版本历史
 
 <details>
-<summary><strong>V4.8</strong>（当前版本）- 邮件转发和收藏</summary>
+<summary><strong>V4.9</strong>（当前版本）- 部署稳定性与移动端体验</summary>
+
+- 修复 Cloudflare 明文变量被 `wrangler deploy` 清空导致的"部署后配置丢失"，CI 改为以 `wrangler secret put` 持久注入为 Secret 类型
+- CI 增加必需变量空值守卫，缺失时立即中止部署，避免空值覆盖线上配置
+- 长邮箱地址支持换行完整显示，不再被裁切
+- 统一移动端媒体查询断点至 900px，消除 768/900 断点冲突
+- 自动刷新在页面隐藏时暂停 1s 轮询计时，可见时自动恢复，减少后台无效计时
+</details>
+
+<details>
+<summary><strong>V4.8</strong> - 邮件转发和收藏</summary>
 
 - 邮箱管理页面支持按转发/收藏状态筛选
 - 支持将指定邮箱转发到目标邮箱
