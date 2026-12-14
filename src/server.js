@@ -15,7 +15,7 @@ import { createRouter, authMiddleware } from './routes/index.js';
 import { createAssetManager } from './assets/index.js';
 import { extractEmail } from './utils/common.js';
 import { limitRequestBody } from './utils/request.js';
-import { securityEvent } from './middleware/login-protection.js';
+import { checkLoginBurst, securityEvent } from './middleware/login-protection.js';
 import { forwardByLocalPart, forwardByMailboxConfig } from './email/forwarder.js';
 import { parseEmailBody, extractVerificationCode } from './email/parser.js';
 import { getForwardTarget } from './db/mailboxes.js';
@@ -87,6 +87,11 @@ export default {
       const protectedPath = url.pathname.startsWith('/api/') || url.pathname === '/api' || url.pathname === '/receive';
       if (protectedPath && !runtimeConfig.ok) {
         return addSecurityHeaders(buildRuntimeConfigErrorResponse(runtimeConfig));
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/login') {
+        const limited = await checkLoginBurst(request, env.LOGIN_RATE_LIMITER);
+        if (limited) return addSecurityHeaders(limited);
       }
 
       if (protectedPath) {

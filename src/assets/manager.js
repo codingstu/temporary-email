@@ -4,101 +4,35 @@
  */
 
 import { resolveAuthPayload } from '../middleware/auth.js';
+import { escapeHtml, getSiteConfig } from './site-config.js';
 
-/**
- * 获取站点配置
- * @param {object} env - 环境变量
- * @returns {object} 站点配置
- */
-function getSiteConfig(env) {
-  return {
-    siteName: env.SITE_NAME || "Leon's 临时邮件",
-    footerText: env.FOOTER_TEXT || '简约而不简单',
-    repoUrl: env.REPO_URL || '',
-    hasGuestPassword: !!(env.GUEST_PASSWORD)
-  };
-}
-
-/**
- * 将站点配置注入到 HTML 文本中
- * 替换所有硬编码的站点名称、页脚文字、仓库链接
- * @param {string} html - 原始 HTML
- * @param {object} env - 环境变量
- * @returns {string} 注入后的 HTML
- */
 function injectSiteConfig(html, env) {
   const cfg = getSiteConfig(env);
-  let result = html;
+  const name = escapeHtml(cfg.siteName);
+  const footer = escapeHtml(cfg.footerText);
 
-  // 替换页面标题中的站点名称（兼容旧版 iDing's临时邮箱 和新版 临时邮箱 占位符）
-  result = result.replace(/iDing's临时邮箱/g, cfg.siteName);
-  result = result.replace(/iDing's  临时邮箱/g, cfg.siteName);
-
-  // 替换 brand-text 中的 "临时邮箱"（新版简化占位符），精确匹配 class 属性后的内容
-  result = result.replace(/(class="brand-text">)临时邮箱(\s*-\s*)/g, `$1${cfg.siteName}$2`);
-  result = result.replace(/(class="brand-text">)临时邮箱(<)/g, `$1${cfg.siteName}$2`);
-
-  // 替换 <title> 中的站点名称（精确匹配每种 title 格式）
-  result = result.replace(/<title>登录 - 临时邮箱<\/title>/g, `<title>登录 - ${cfg.siteName}</title>`);
-  result = result.replace(/<title>加载中 - 临时邮箱<\/title>/g, `<title>加载中 - ${cfg.siteName}</title>`);
-  result = result.replace(/<title>临时邮箱<\/title>/g, `<title>${cfg.siteName}</title>`);
-  result = result.replace(/<title>我的邮箱 - 临时邮箱<\/title>/g, `<title>我的邮箱 - ${cfg.siteName}</title>`);
-  result = result.replace(/<title>邮箱管理 - 临时邮箱<\/title>/g, `<title>邮箱管理 - ${cfg.siteName}</title>`);
-  result = result.replace(/<title>用户管理 - 临时邮箱<\/title>/g, `<title>用户管理 - ${cfg.siteName}</title>`);
-
-  // 替换登录页的 h1
-  result = result.replace(/登录到临时邮箱/g, `登录到${cfg.siteName}`);
-
-  // 替换 loading 页面的标题
-  result = result.replace(/<h1 class="title">临时邮箱<\/h1>/g, `<h1 class="title">${cfg.siteName}</h1>`);
-
-  // 替换页脚（兼容旧版和新版）
-  result = result.replace(
-    /iDing's  临时邮箱 - 简约而不简单/g,
-    `${cfg.siteName} - ${cfg.footerText}`
-  );
-  result = result.replace(
-    /临时邮箱 - 简约而不简单/g,
-    `${cfg.siteName} - ${cfg.footerText}`
-  );
-  // 兜底: 如果上面没替换完
-  result = result.replace(
-    /简约而不简单/g,
-    cfg.footerText
-  );
-
-  // 替换占位符中的 iDing 品牌
-  result = result.replace(/例如：iDing 支持团队/g, `例如：${cfg.siteName}`);
-
-  // 登录页访客提示：如果没有配置 GUEST_PASSWORD，则隐藏访客提示
-  if (!cfg.hasGuestPassword) {
-    result = result.replace(
-      /<div[^>]*style="[^"]*font-size:12px[^"]*"[^>]*>[\s\S]*?账号：guest[\s\S]*?<\/div>/g,
-      ''
-    );
+  if (!env.GUEST_PASSWORD) {
+    html = html.replace(/<div[^>]*style="[^"]*font-size:12px[^"]*"[^>]*>\s*账号：guest[^<]*<\/div>/g, '');
   }
 
-  // 替换 GitHub 仓库链接
-  if (cfg.repoUrl) {
-    // 替换旧版硬编码链接
-    result = result.replace(
-      /href="https:\/\/github\.com\/idinging\/freemail"/g,
-      `href="${cfg.repoUrl}"`
-    );
-    // 替换新版占位符链接，并显示按钮
-    result = result.replace(
-      /href="#"([^>]*?)style="display:none"/g,
-      `href="${cfg.repoUrl}"$1`
-    );
-  } else {
-    // 没有配置 repoUrl 时，隐藏 GitHub 按钮
-    result = result.replace(
-      /<a\s+id="repo"[^>]*>[\s\S]*?<\/a>/g,
-      ''
-    );
-  }
+  // Only change repository buttons, leaving other hidden links alone.
+  html = html.replace(/<a\s+id="repo"[^>]*>[\s\S]*?<\/a>/g, button => {
+    if (!cfg.repoUrl) return '';
+    return button.replace(/href="[^"]*"/, () => `href="${escapeHtml(cfg.repoUrl)}"`)
+      .replace(/\s+style="display:none"/, '');
+  });
 
-  return result;
+  // Match template text once. Config values (including $&, $1 and placeholder
+  // words) must never be interpreted as replacement patterns or templates.
+  return html.replace(
+    /iDing's\s*临时邮箱|临时邮箱 - 简约而不简单|简约而不简单|例如：iDing 支持团队|(<title>[^<]*?|class="brand-text">|<h1 class="title">|登录到)临时邮箱/g,
+    (match, prefix) => {
+      if (match === '临时邮箱 - 简约而不简单') return `${name} - ${footer}`;
+      if (match === '简约而不简单') return footer;
+      if (match === '例如：iDing 支持团队') return `例如：${name}`;
+      return (prefix || '') + name;
+    }
+  );
 }
 
 /**
@@ -357,13 +291,10 @@ export class AssetManager {
       const text = await resp.text();
 
       // 注入邮件域名
-      let injected = text.replace(
+      const injected = injectSiteConfig(text, env).replace(
         '<meta name="mail-domains" content="">',
-        `<meta name="mail-domains" content="${mailDomains.join(',')}">`
+        () => `<meta name="mail-domains" content="${escapeHtml(mailDomains.join(','))}">`
       );
-
-      // 注入站点配置
-      injected = injectSiteConfig(injected, env);
 
       return new Response(injected, {
         headers: {

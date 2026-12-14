@@ -2,7 +2,7 @@
 
 一个基于 Cloudflare Workers + D1 + R2 构建的**开源临时邮箱服务**，支持邮件接收、发送、转发、用户管理等完整功能。
 
-**当前版本：V5.0** - 邮箱访问控制与安全加固
+**当前版本 V5.1** - 登录限速与站点配置加固
 
 `转发的地址需要在cloudflare Email Addresses中验证`
 
@@ -23,8 +23,17 @@
 
 ## 版本历史
 
+<details open>
+<summary><strong>V5.1</strong>（2026-12-14）- 登录限速与站点配置加固</summary>
+
+- 在访问 D1 前限制突发登录请求，登录成功后退回本次 D1 额度。
+- 多个来源的累计失败仅延迟错误响应，保留其他来源正常登录的能力。
+- 统一处理站点配置转义和 HTTPS 仓库链接校验。
+- 22 项回归测试，部署步骤见 [一键部署指南](docs/yijianbushu.md)。
+</details>
+
 <details>
-<summary><strong>V5.0</strong>（已部署）- 邮箱访问控制与安全加固</summary>
+<summary><strong>V5.0</strong>（2026-12-11）- 邮箱访问控制与安全加固</summary>
 
 - 修复跨邮箱读信、下载、批量查询、发件及已有邮箱认领越权
 - 关闭“邮箱地址即密码”，新密码使用加盐 PBKDF2，修改密码或禁用账号后旧会话立即失效
@@ -35,7 +44,7 @@
 </details>
 
 <details>
-<summary><strong>V4.9</strong>（当前版本）- 部署稳定性与移动端体验</summary>
+<summary><strong>V4.9</strong>- 部署稳定性与移动端体验</summary>
 
 - 定位并修复"部署后配置丢失"根因：Dashboard 手填的明文(Plaintext)变量会被 `wrangler deploy` 按 `wrangler.toml` 对账清空；改为将 `MAIL_DOMAIN`、`ADMIN_PASSWORD`、`JWT_TOKEN` 在 Dashboard 设为 Secret(加密)类型，一次设置永久保留、部署不再清空
 - 调整 CI 策略：运行时变量在 Dashboard 设一次，GitHub Actions 只负责 `wrangler deploy`，避免与 Cloudflare 版本化部署(Worker Versions)冲突
@@ -83,12 +92,19 @@
 - V1.0：邮箱生成、邮件接收、验证码提取
 </details>
 
-## 安全加固更新（已部署）
+## 登录与站点配置加固（2026-12-14）
+
+- `POST /api/login` 在读取请求体和初始化 D1 前调用 `LOGIN_RATE_LIMITER`。默认每个 Cloudflare 节点按 IP 近似限制为 10 秒 10 次，包含成功登录。部署前确认 `wrangler.toml` 中的 `namespace_id` 在当前 Cloudflare 账号内独立使用。使用 Wrangler 4.36.0 或更高版本。
+- D1 使用现有 `login_attempts` 表，无需手动迁移。登录成功退回本次额度。单个账号在不同 IP 上的累计失败只会延迟错误响应。具体阈值及响应见 [登录接口说明](docs/api.md#post-apilogin)。
+- 站点名称、页脚和邮件域名以转义后的文本写入 HTML。仓库按钮只接受不含用户名和密码的 HTTPS 地址。
+- 本次未启用 ALTCHA。上线后可按 `login_limited`、`login_delayed` 观察触发情况。出现 `login_edge_unavailable` 表示边缘限速调用异常，D1 仍执行限制。出现 `login_refund_failed` 表示成功登录未能退回本次额度。
+
+## 2026-12-11 安全加固记录（已部署）
 
 本次更新封堵跨邮箱读写、批量邮件查询、下载、发件和已有邮箱认领越权；关闭“邮箱地址即密码”，隔离 HTML 邮件并禁用追踪资源；新增 D1 登录限速、密码加盐哈希和会话撤销检查。首次升级需重新登录，未设密码的邮箱需先由管理员设置密码才能独立登录。
 
 - 安全检查结果和部署影响见 [安全检查报告](docs/security-review-2026-12-11.md)。
-- `npm test` 已通过 18 项安全回归；CI 会在部署前继续执行安全回归。
+- CI 会在部署前执行 `npm test` 安全回归。
 - `JWT_TOKEN` 只用于签名；脚本调用如有需要，单独配置随机 Secret `ADMIN_API_TOKEN`（至少 32 字符）。URL 管理令牌已移除。
 - 线上健康检查 `/api/runtime-config-health` 已返回 `success=true`；未登录访问 `/api/session` 返回 401。
 - 部署后会记录不含密码、令牌、邮箱地址和邮件内容的安全事件；日志保留期以 Cloudflare 套餐为准。
@@ -136,7 +152,7 @@
 | RESEND_API_KEY | Resend 发件密钥，支持多域名配置 | 否 |
 | FORWARD_RULES | 邮件转发规则 | 否 |
 | SITE_NAME | 站点名称（左上角品牌、标题、页脚等） | 否 |
-| REPO_URL | GitHub 仓库地址（留空隐藏按钮） | 否 |
+| REPO_URL | HTTPS 仓库地址（留空、无效或含用户凭据时隐藏按钮） | 否 |
 | FOOTER_TEXT | 页脚文字（默认 "简约而不简单"） | 否 |
 
 <details>

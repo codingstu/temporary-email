@@ -1,5 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { checkLoginLimit } from '../src/middleware/login-protection.js';
 import { webcrypto } from 'node:crypto';
 import worker from '../src/server.js';
 import { createD1 } from './d1-fixture.js';
@@ -131,11 +134,113 @@ test('mailboxes with no password cannot log in by address', async () => {
   assert.match((await db.prepare('SELECT password_hash FROM users WHERE id=3').first()).password_hash, /^pbkdf2-sha256\$/);
 });
 
-test('persistent login limits cannot be bypassed by changing the client IP', async () => {
-  for (let i = 0; i < 10; i++) assert.equal((await fetchAs('/api/login', undefined, 'POST', { username: 'nonexistent', password: 'wrong' }, { 'CF-Connecting-IP': '192.0.2.' + i })).status, 401);
-  const limited = await fetchAs('/api/login', undefined, 'POST', { username: 'nonexistent', password: 'wrong' }, { 'CF-Connecting-IP': '192.0.2.100' });
-  assert.equal(limited.status, 429);
-  assert.ok(Number(limited.headers.get('Retry-After')) > 0);
+test('account pressure delays failed responses without locking out a valid login', async t => {
+  const now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  const account = await sha256Hex(`${env.JWT_TOKEN}:account:admin`);
+  await db.prepare('INSERT OR REPLACE INTO login_attempts VALUES (?, ?, 9)').bind(account, now / 1000).run();
+  const delays = [];
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { delays.push(ms); callback(); });
+  const earlier = await fetchAs('/api/login', undefined, 'POST', { username: 'admin', password: 'wrong' }, { 'CF-Connecting-IP': '192.0.2.100' });
+  assert.equal(earlier.status, 401);
+  assert.deepEqual(delays, []);
+  const headers = { 'CF-Connecting-IP': '192.0.2.1' };
+  const failure = await fetchAs('/api/login', undefined, 'POST', { username: ' Admin ', password: 'wrong' }, headers);
+  assert.equal(failure.status, 401);
+  const success = await fetchAs('/api/login', undefined, 'POST', { username: 'admin', password: env.ADMIN_PASSWORD }, headers);
+  assert.equal(success.status, 200);
+  assert.deepEqual(delays, [1000]);
+  const { results } = await db.prepare('SELECT attempts FROM login_attempts WHERE window_start = ? ORDER BY attempts').bind(now / 1000).all();
+  assert.deepEqual(results.map(row => row.attempts), [1, 1, 1, 1, 11]);
+});
+
+test('D1 reserves slots atomically, isolates pairs and preserves a new window on late refunds', async t => {
+  let now = 1800000600000;
+  t.mock.method(Date, 'now', () => now);
+  const request = new Request('https://mail.example.test/api/login', { headers: { 'CF-Connecting-IP': '192.0.2.2' } });
+  const reserve = name => checkLoginLimit(db, request, name, env.JWT_TOKEN);
+  const reservations = await Promise.all(Array.from({ length: 11 }, () => reserve('fixture')));
+  assert.equal(reservations.filter(limit => limit.allowed).length, 10);
+  assert.ok((await reserve('other')).allowed);
+  const ip = await sha256Hex(`${env.JWT_TOKEN}:ip:192.0.2.2`);
+  const count = async () => (await db.prepare('SELECT attempts FROM login_attempts WHERE key = ?').bind(ip).first()).attempts;
+  assert.equal(await count(), 11);
+  await db.prepare('UPDATE login_attempts SET attempts = 30 WHERE key = ?').bind(ip).run();
+  assert.equal((await reserve('third')).allowed, false);
+  now += 600000;
+  assert.ok((await reserve('fixture')).allowed);
+  await reservations.find(limit => limit.allowed).release();
+  assert.equal(await count(), 1);
+});
+
+test('burst filter rejects before D1, falls back to D1 on outage and preserves retry headers', async t => {
+  const ip = '192.0.2.3';
+  const request = () => new Request('https://mail.example.test/api/login', {
+    method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: JSON.stringify({ username: 'fixture', password: 'fixture' })
+  });
+  let key;
+  const blocked = await worker.fetch(request(), { ...env, TEMP_MAIL_DB: {}, LOGIN_RATE_LIMITER: {
+    async limit(input) { key = input.key; return { success: false }; }
+  } }, ctx);
+  assert.equal(key, ip);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '10');
+  assert.equal(blocked.headers.get('Cache-Control'), 'no-store');
+  const now = 1800001800000;
+  t.mock.method(Date, 'now', () => now);
+  await db.prepare('INSERT OR REPLACE INTO login_attempts VALUES (?, ?, 30)')
+    .bind(await sha256Hex(`${env.JWT_TOKEN}:ip:${ip}`), now / 1000).run();
+  const fallback = await worker.fetch(request(), { ...env, LOGIN_RATE_LIMITER: {
+    async limit() { throw new Error('offline'); }
+  } }, ctx);
+  assert.equal(fallback.status, 429);
+  assert.equal(fallback.headers.get('Retry-After'), '600');
+});
+
+async function siteResponse(path, config) {
+  const ASSETS = { async fetch(request) {
+    const file = new URL(request.url).pathname;
+    return new Response(await readFile(new URL('../public' + file, import.meta.url)));
+  } };
+  return worker.fetch(new Request('https://mail.example.test' + path), { ...env, ...config, ASSETS }, ctx);
+}
+
+test('real site templates escape configuration once and preserve literal replacement text', async () => {
+  const config = {
+    SITE_NAME: `A & <Mail> "' $1 $& 简约而不简单`, FOOTER_TEXT: '<footer> & $1',
+    MAIL_DOMAIN: 'example.test"<&', GUEST_PASSWORD: '', REPO_URL: 'https://example.test/repo?a=1&b=2'
+  };
+  const escaped = 'A &amp; &lt;Mail&gt; &quot;&#39; $1 $&amp; 简约而不简单';
+  const login = await (await siteResponse('/login.html', config)).text();
+  assert.ok(login.includes(`<title>登录 - ${escaped}</title>`));
+  assert.ok(login.includes(`<h1>登录到${escaped}</h1>`));
+  assert.ok(!login.includes('账号：guest'));
+  const footer = await (await siteResponse('/templates/footer.html', config)).text();
+  assert.ok(footer.includes(`${escaped} - &lt;footer&gt; &amp; $1`));
+  const index = await (await siteResponse('/index.html', config)).text();
+  assert.ok(index.includes('content="example.test&quot;&lt;&amp;"'));
+  const app = await (await siteResponse('/html/app.html', config)).text();
+  assert.ok(app.includes('href="https://example.test/repo?a=1&amp;b=2"'));
+  assert.ok(app.includes(`class="brand-text">${escaped}</span>`));
+  assert.deepEqual(await (await siteResponse('/api/site-config', config)).json(), {
+    siteName: config.SITE_NAME, footerText: config.FOOTER_TEXT, repoUrl: config.REPO_URL
+  });
+});
+
+test('repository links require HTTPS in HTML, JSON and cached browser configuration', async () => {
+  const script = await readFile(new URL('../public/js/site-config.js', import.meta.url), 'utf8');
+  for (const repoUrl of ['http://example.test/', '/relative', 'https://user@example.test/', 'invalid']) {
+    const config = { REPO_URL: repoUrl };
+    assert.equal((await (await siteResponse('/api/site-config', config)).json()).repoUrl, '');
+    assert.ok(!(await (await siteResponse('/html/app.html', config)).text()).includes('id="repo"'));
+    const button = { style: {}, href: '#', removeAttribute(key) { delete this[key]; } };
+    runInNewContext(script, {
+      URL, window: {}, sessionStorage: { getItem: () => JSON.stringify({ repoUrl, _ts: Date.now() }) },
+      document: { querySelectorAll: () => [button], querySelector: () => null }
+    });
+    assert.equal(button.href, undefined);
+    assert.equal(button.style.display, 'none');
+  }
 });
 
 test('send requests cannot spoof another mailbox even when sending permission is enabled', async () => {

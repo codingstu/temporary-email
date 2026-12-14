@@ -8,7 +8,8 @@ import { handleApiRequest } from '../api/index.js';
 import { getDatabaseWithValidation } from '../db/index.js';
 import { verifyPassword, hashPassword } from '../utils/common.js';
 import { sessionCredentialVersion } from '../middleware/auth.js';
-import { checkLoginLimit, securityEvent } from '../middleware/login-protection.js';
+import { checkLoginLimit, loginLimitedResponse, securityEvent } from '../middleware/login-protection.js';
+import { getSiteConfig } from '../assets/site-config.js';
 import { handleEmailReceive } from '../email/receiver.js';
 
 /**
@@ -53,11 +54,21 @@ export function createRouter() {
       }
       if (!limit.allowed) {
         securityEvent('login_limited', { account: limit.accountKey, client: limit.clientKey });
-        return new Response('登录过于频繁，请稍后重试', { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } });
+        return loginLimitedResponse(limit.retryAfter);
       }
+      const rejectLogin = async () => {
+        securityEvent('login_failed', { account: limit.accountKey, client: limit.clientKey });
+        try {
+          await limit.recordFailure();
+        } catch (_) {
+          return new Response('登录保护暂不可用', { status: 503 });
+        }
+        return new Response('用户名或密码错误', { status: 401 });
+      };
       const issueSession = async (identity, credential) => {
         const credentialVersion = await sessionCredentialVersion(credential, JWT_TOKEN);
         const token = await createJwt(JWT_TOKEN, { ...identity, credentialVersion }, SESSION_EXPIRE_DAYS);
+        await limit.release().catch(() => securityEvent('login_refund_failed'));
         securityEvent('login_success', { role: identity.role, account: limit.accountKey, client: limit.clientKey });
         return token;
       };
@@ -105,7 +116,7 @@ export function createRouter() {
             }
             const role = (row.role === 'admin') ? 'admin' : 'user';
             // The configured administrator is authenticated exclusively by its environment password.
-            if (name === ADMIN_NAME) return new Response('用户名或密码错误', { status: 401 });
+            if (name === ADMIN_NAME) return rejectLogin();
             const token = await issueSession({ role, username: name, userId: row.id }, row.password_hash);
             const headers = new Headers({ 'Content-Type': 'application/json' });
             headers.set('Set-Cookie', buildSessionCookie(token, request.url, SESSION_EXPIRE_DAYS));
@@ -145,8 +156,7 @@ export function createRouter() {
         // 继续
       }
 
-      securityEvent('login_failed', { account: limit.accountKey, client: limit.clientKey });
-      return new Response('用户名或密码错误', { status: 401 });
+      return rejectLogin();
     } catch (_) {
       return new Response('Bad Request', { status: 400 });
     }
@@ -199,11 +209,7 @@ export function createRouter() {
   // =================== 站点配置（公开，无需认证） ===================
   router.get('/api/site-config', async (context) => {
     const { env } = context;
-    return Response.json({
-      siteName: env.SITE_NAME || "Leon's 临时邮件",
-      footerText: env.FOOTER_TEXT || '简约而不简单',
-      repoUrl: env.REPO_URL || ''
-    }, {
+    return Response.json(getSiteConfig(env), {
       headers: { 'Cache-Control': 'public, max-age=300' }
     });
   });

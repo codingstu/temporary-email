@@ -8,6 +8,13 @@ compatibility_date = "2024-01-01"
 binding = "TEMP_MAIL_DB"
 database_name = "maill_free_db" #你的d1数据库名称
 database_id = "dc5d4853-1bb9-4f0f-9443-f7afa8d725ab" # 你的database_id
+
+# 登录突发限速，namespace_id 应在同一 Cloudflare 账号内独立使用
+[[ratelimits]]
+name = "LOGIN_RATE_LIMITER"
+namespace_id = "27463185"
+simple = { limit = 10, period = 10 }
+
 # ====== 环境变量 ======
 # 重要：所有环境变量必须在 Cloudflare Dashboard → Workers → Settings → Variables and Secrets 中配置
 # 不要在此文件中添加 [vars] 节，否则每次部署会覆盖/清空 Dashboard 中设定的值！
@@ -20,7 +27,7 @@ database_id = "dc5d4853-1bb9-4f0f-9443-f7afa8d725ab" # 你的database_id
 # 可选的变量：
 #   SITE_NAME       - 站点名称 (默认 "Leon's 临时邮件")
 #   FOOTER_TEXT     - 页脚文字 (默认 "简约而不简单")
-#   REPO_URL        - GitHub 仓库地址 (留空则隐藏按钮)
+#   REPO_URL        - HTTPS 仓库地址 (留空或无效则隐藏按钮)
 #   GUEST_PASSWORD  - 访客密码 (留空则禁用访客登录)
 #   FORWARD_RULES   - 转发规则 JSON
 

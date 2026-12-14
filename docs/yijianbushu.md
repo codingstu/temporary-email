@@ -14,7 +14,7 @@
 
 #### 5. 添加完成后点击部署即可
 
-`注：TEMP_MAIL_DB、MAIL_EML、MAIL_DOMAIN 这三个变量是必须的，其他变量例如管理员名称、发邮件密钥可自行决定是否添加`
+请绑定 D1 `TEMP_MAIL_DB` 和 R2 `MAIL_EML`，并设置 `MAIL_DOMAIN`、`ADMIN_PASSWORD` 和 `JWT_TOKEN` 三个必需的 Secret。
 
 #### 5.1 防止“部署后变量丢失”（强烈建议）
 
@@ -28,12 +28,20 @@
    - `MAIL_EML`（R2）
    - `MAIL_DOMAIN`（域名）
    - `JWT_TOKEN`（密钥）
+   - `ADMIN_PASSWORD`（管理员密码）
 
 4. 部署完成后访问 `/api/runtime-config-health`：
    - 返回 `200` 且 `success=true`：配置完整
    - 返回 `503`：按 `missing` 字段逐项补齐（不是代码问题，是当前 Worker 运行时缺少绑定/变量）
 
-最后就可以打开对应的 Worker 链接登录了。
+#### 5.2 验证 V5.1 登录保护
+
+1. 使用 Wrangler 4.36.0 或更高版本。保留 `wrangler.toml` 的 `[[ratelimits]]` 配置，同一 Cloudflare 账号下的独立服务应使用不同的 `namespace_id`。
+2. 发布前执行 `npm test` 与 `wrangler deploy --dry-run`。确认输出包含 `LOGIN_RATE_LIMITER`，默认每个节点每个 IP 约 10 秒 10 次。V5.0 升级无需迁移 D1 或新增 Secret。
+3. 发布后检查 Worker 的实际绑定。`/api/runtime-config-health` 只验证必需配置，无法确认可选的限速绑定。如果没有绑定，登录仍由 D1 限速。
+4. 检查 `/login.html` 返回 `200` 和 `Cache-Control: no-store`，未登录的 `/api/session` 返回 `401`。查看 [限速与错误响应说明](api.md#post-apilogin)。
+
+可选的 `REPO_URL` 只接受不含用户凭据的 HTTPS 地址，留空或无效会隐藏仓库按钮。
 
 #### 6. 默认管理员账号为 admin
 

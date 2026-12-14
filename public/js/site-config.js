@@ -40,60 +40,29 @@
    */
   function applySiteConfig(cfg) {
     var siteName = cfg.siteName || '';
-    var repoUrl = cfg.repoUrl || '';
+    // Session storage may still contain a value cached before server-side validation.
+    var repoUrl = '';
+    if (cfg.repoUrl) {
+      try {
+        var url = new URL(cfg.repoUrl);
+        if (url.protocol === 'https:' && !url.username && !url.password) repoUrl = url.href;
+      } catch (_) { /* 无效链接保持隐藏 */ }
+    }
     var footerText = cfg.footerText || '';
 
-    // 如果 API 返回的都是默认值，也要尝试应用
-    // siteName 可能是默认的 "Leon's 临时邮件" 或用户自定义的
-
-    // 1. 更新 brand-text 元素（品牌名）
+    // Server-rendered pages already contain the name. Only fill remaining placeholders.
     if (siteName) {
-      var brandEls = document.querySelectorAll('.brand-text');
-      for (var i = 0; i < brandEls.length; i++) {
-        var el = brandEls[i];
-        var text = el.textContent || '';
-        // 替换各种可能的写法
-        text = text.replace(/iDing's\s*临时邮箱/g, siteName);
-        // 对于 "临时邮箱 - 邮箱总览" 这样的后缀，保留后缀部分
-        text = text.replace(/^临时邮箱(\s*-\s*)/, siteName + '$1');
-        // 如果还有剩余的 "临时邮箱" 文本（纯占位符）
-        if (text === '临时邮箱') {
-          text = siteName;
-        }
-        el.textContent = text;
+      function applyName(text) {
+        if (!text || text.includes(siteName)) return text;
+        return text.replace(/iDing's\s*临时邮箱|临时邮箱/g, function () { return siteName; });
       }
-
-      // 更新所有 topbar 品牌区域的 span（含 admin.html 等不带 brand-text class 的）
-      var topbarSpans = document.querySelectorAll('.topbar .brand span');
-      for (var j = 0; j < topbarSpans.length; j++) {
-        var span = topbarSpans[j];
-        var t = span.textContent || '';
-        if (/iDing's\s*临时邮箱/.test(t) || (/临时邮箱/.test(t) && !/brand-icon/.test(span.className || ''))) {
-          span.textContent = t.replace(/iDing's\s*临时邮箱/g, siteName).replace(/临时邮箱/g, siteName);
-        }
+      var labels = document.querySelectorAll('.brand-text, .topbar .brand span:not(.brand-icon), h1');
+      for (var i = 0; i < labels.length; i++) {
+        var text = labels[i].textContent;
+        var updated = applyName(text);
+        if (updated !== text) labels[i].textContent = updated;
       }
-
-      // 更新 <title>
-      if (document.title) {
-        document.title = document.title
-          .replace(/iDing's\s*临时邮箱/g, siteName)
-          .replace(/临时邮箱/g, siteName);
-      }
-
-      // 更新 loading 页的 h1.title
-      var h1Title = document.querySelector('h1.title');
-      if (h1Title && /临时邮箱/.test(h1Title.textContent)) {
-        h1Title.textContent = h1Title.textContent.replace(/临时邮箱/g, siteName);
-      }
-
-      // 更新所有 h1（登录页 "登录到临时邮箱" 等）
-      var allH1 = document.querySelectorAll('h1');
-      for (var k = 0; k < allH1.length; k++) {
-        var h1Text = allH1[k].textContent || '';
-        if (/临时邮箱/.test(h1Text)) {
-          allH1[k].textContent = h1Text.replace(/临时邮箱/g, siteName);
-        }
-      }
+      if (document.title) document.title = applyName(document.title);
     }
 
     // 2. 更新 GitHub 仓库链接
@@ -105,6 +74,7 @@
         repoEl.style.display = '';
       } else {
         // 没有配置仓库地址时隐藏 GitHub 按钮
+        repoEl.removeAttribute('href');
         repoEl.style.display = 'none';
       }
     }
