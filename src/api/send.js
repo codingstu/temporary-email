@@ -1,3 +1,4 @@
+import { canAccessMailbox } from './access.js';
 /**
  * 邮件发送 API 模块
  * @module api/send
@@ -56,6 +57,21 @@ export async function handleSendApi(request, db, url, path, options) {
   const isMock = !!options.mockOnly;
   const RESEND_API_KEY = options.resendApiKey || '';
 
+  if (!isMock && (path === '/api/sent' || path.startsWith('/api/sent/') || path.startsWith('/api/send/'))) {
+    let from;
+    if (path === '/api/sent') {
+      from = url.searchParams.get('from') || url.searchParams.get('mailbox');
+    } else if (path !== '/api/send/batch') {
+      const byResend = path.startsWith('/api/send/');
+      const row = await db.prepare(`SELECT from_addr FROM sent_emails WHERE ${byResend ? 'resend_id' : 'id'} = ? LIMIT 1`)
+        .bind(path.split('/')[3]).first();
+      if (!row) return errorResponse('未找到发件', 404);
+      from = row.from_addr;
+    }
+    if (path !== '/api/send/batch' && (!from || !await canAccessMailbox(request, db, options, { address: from }))) return errorResponse('Forbidden', 403);
+    if (path.startsWith('/api/send/') && path !== '/api/send/batch' && request.method !== 'GET' && !await checkSendPermission(request, db, options)) return errorResponse('Forbidden', 403);
+  }
+
   // 发件记录列表
   if (path === '/api/sent' && request.method === 'GET') {
     if (isMock) {
@@ -64,17 +80,17 @@ export async function handleSendApi(request, db, url, path, options) {
     const from = url.searchParams.get('from') || url.searchParams.get('mailbox') || '';
     if (!from) { return errorResponse('缺少 from 参数', 400); }
     try {
-      const limit = Math.min(parseInt(url.searchParams.get('limit') || '20', 10), 50);
+      const limit = Math.max(1, Math.min(parseInt(url.searchParams.get('limit') || '20', 10) || 20, 50));
       const { results } = await db.prepare(`
         SELECT id, resend_id, to_addrs as recipients, subject, created_at, status
         FROM sent_emails
         WHERE from_addr = ?
-        ORDER BY datetime(created_at) DESC
+        ORDER BY created_at DESC
         LIMIT ?
       `).bind(String(from).trim().toLowerCase(), limit).all();
       return Response.json(results || []);
     } catch (e) {
-      console.error('查询发件记录失败:', e);
+      console.error('查询发件记录失败:', e?.name || 'Error');
       return errorResponse('查询发件记录失败', 500);
     }
   }
@@ -117,6 +133,7 @@ export async function handleSendApi(request, db, url, path, options) {
       const allowed = await checkSendPermission(request, db, options);
       if (!allowed) return errorResponse('未授权发件或该用户未被授予发件权限', 403);
       const sendPayload = await request.json();
+      if (!sendPayload || typeof sendPayload.from !== 'string' || !await canAccessMailbox(request, db, options, { address: sendPayload.from })) return errorResponse('无权使用此发件邮箱', 403);
       const result = await sendEmailWithAutoResend(RESEND_API_KEY, sendPayload);
       await recordSentEmail(db, {
         resendId: result.id || null,
@@ -144,6 +161,10 @@ export async function handleSendApi(request, db, url, path, options) {
       const allowed = await checkSendPermission(request, db, options);
       if (!allowed) return errorResponse('未授权发件或该用户未被授予发件权限', 403);
       const items = await request.json();
+      if (!Array.isArray(items) || !items.length || items.length > 50) return errorResponse('批量发件必须为1到50封', 400);
+      for (const item of items) {
+        if (typeof item?.from !== 'string' || !await canAccessMailbox(request, db, options, { address: item.from })) return errorResponse('无权使用此发件邮箱', 403);
+      }
       const result = await sendBatchWithAutoResend(RESEND_API_KEY, items);
       try {
         const arr = Array.isArray(result) ? result : [];

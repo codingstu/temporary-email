@@ -251,7 +251,7 @@ function openPasswordModal(address, isDefault) {
     // 设置新密码
     if (els.passwordModalIcon) els.passwordModalIcon.textContent = '🔐';
     if (els.passwordModalTitle) els.passwordModalTitle.textContent = '设置密码';
-    if (els.passwordModalMessage) els.passwordModalMessage.innerHTML = `为 <strong>${address}</strong> 设置新密码：`;
+    if (els.passwordModalMessage) els.passwordModalMessage.innerHTML = `为 <strong>${escapeHtml(address)}</strong> 设置新密码：`;
     if (els.passwordInputWrapper) els.passwordInputWrapper.style.display = 'block';
     if (els.passwordNewInput) els.passwordNewInput.value = '';
     if (els.passwordShowToggle) els.passwordShowToggle.checked = false;
@@ -260,7 +260,7 @@ function openPasswordModal(address, isDefault) {
     // 重置密码
     if (els.passwordModalIcon) els.passwordModalIcon.textContent = '🔓';
     if (els.passwordModalTitle) els.passwordModalTitle.textContent = '重置密码';
-    if (els.passwordModalMessage) els.passwordModalMessage.innerHTML = `确定将 <strong>${address}</strong> 的密码重置为默认密码（邮箱地址）？`;
+    if (els.passwordModalMessage) els.passwordModalMessage.innerHTML = `确定将 <strong>${escapeHtml(address)}</strong> 的密码清除并禁止该邮箱独立登录？`;
     if (els.passwordInputWrapper) els.passwordInputWrapper.style.display = 'none';
   }
   

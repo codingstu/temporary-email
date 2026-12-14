@@ -12,18 +12,8 @@ import { sha256Hex } from '../utils/common.js';
  * @returns {object|null} JWT 载荷或 null
  */
 export function getJwtPayload(request, options = {}) {
-  // 优先使用服务端传入的已解析身份（支持 __root__ 超管）
-  if (options && options.authPayload) return options.authPayload;
-  try {
-    const cookie = request.headers.get('Cookie') || '';
-    const token = (cookie.split(';').find(s => s.trim().startsWith('iding-session=')) || '').split('=')[1] || '';
-    const parts = token.split('.');
-    if (parts.length === 3) {
-      const json = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
-      return JSON.parse(json);
-    }
-  } catch (_) { }
-  return null;
+  // Only the authentication middleware may supply a verified identity.
+  return options.authPayload || null;
 }
 
 /**

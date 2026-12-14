@@ -1,3 +1,4 @@
+const escapeToastText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 /**
  * Toast 通知组件模块
  * @module components/toast
@@ -76,7 +77,7 @@ export async function showToast(message, type = 'info', duration = 3000) {
   
   toast.innerHTML = `
     <span style="font-size: 16px;">${icons[type] || icons.info}</span>
-    <span>${message}</span>
+    <span>${escapeToastText(message)}</span>
   `;
   
   container.appendChild(toast);

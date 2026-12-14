@@ -17,7 +17,7 @@ export function forwardByLocalPart(message, localPart, ctx, env) {
   try {
     ctx.waitUntil(message.forward(target));
   } catch (e) {
-    console.error('Forward error:', e);
+    console.error('Forward error:', e?.name || 'Error');
   }
 }
 
@@ -102,10 +102,10 @@ export function forwardByMailboxConfig(message, forwardTo, ctx) {
 
   try {
     ctx.waitUntil(message.forward(target));
-    console.log(`邮件已转发至: ${target} (邮箱配置)`);
+    console.log('Mailbox forwarding requested');
     return true;
   } catch (e) {
-    console.error('邮箱配置转发失败:', e);
+    console.error('邮箱配置转发失败:', e?.name || 'Error');
     return false;
   }
 }

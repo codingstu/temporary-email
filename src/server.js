@@ -10,10 +10,12 @@
  * @module server
  */
 
-import { initDatabase, getInitializedDatabase } from './db/index.js';
+import { getInitializedDatabase } from './db/index.js';
 import { createRouter, authMiddleware } from './routes/index.js';
 import { createAssetManager } from './assets/index.js';
 import { extractEmail } from './utils/common.js';
+import { limitRequestBody } from './utils/request.js';
+import { securityEvent } from './middleware/login-protection.js';
 import { forwardByLocalPart, forwardByMailboxConfig } from './email/forwarder.js';
 import { parseEmailBody, extractVerificationCode } from './email/parser.js';
 import { getForwardTarget } from './db/mailboxes.js';
@@ -51,8 +53,18 @@ function addSecurityHeaders(response) {
   const resp = new Response(response.body, response);
   resp.headers.set('X-Content-Type-Options', 'nosniff');
   resp.headers.set('X-Frame-Options', 'SAMEORIGIN');
-  resp.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  resp.headers.set('Referrer-Policy', 'no-referrer');
+  resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  resp.headers.set('Strict-Transport-Security', 'max-age=31536000');
+  resp.headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   return resp;
+}
+
+function auditPath(path) {
+  if (/^\/api\/(email|sent|send|users)\/[^/]+/.test(path)) {
+    return path.replace(/^(\/api\/(?:email|sent|send|users))\/[^/]+/, '$1/:id').slice(0, 80);
+  }
+  return /^\/(?:receive|api\/[a-z-]+(?:\/[a-z-]+)?)$/.test(path) ? path : '/api/unknown';
 }
 
 export default {
@@ -64,46 +76,52 @@ export default {
    * @returns {Promise<Response>} HTTP响应对象
    */
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const runtimeConfig = inspectRuntimeConfig(env);
-
-    if (url.pathname === '/api/runtime-config-health') {
-      return addSecurityHeaders(buildRuntimeConfigHealthResponse(runtimeConfig));
-    }
-
-    const protectedPath = url.pathname.startsWith('/api/') || url.pathname === '/api' || url.pathname === '/receive';
-    if (protectedPath && !runtimeConfig.ok) {
-      return addSecurityHeaders(buildRuntimeConfigErrorResponse(runtimeConfig));
-    }
-
-    // 获取数据库连接
-    let DB;
     try {
-      DB = await getInitializedDatabase(env);
+      const url = new URL(request.url);
+      const runtimeConfig = inspectRuntimeConfig(env);
+
+      if (url.pathname === '/api/runtime-config-health') {
+        return addSecurityHeaders(buildRuntimeConfigHealthResponse(runtimeConfig));
+      }
+
+      const protectedPath = url.pathname.startsWith('/api/') || url.pathname === '/api' || url.pathname === '/receive';
+      if (protectedPath && !runtimeConfig.ok) {
+        return addSecurityHeaders(buildRuntimeConfigErrorResponse(runtimeConfig));
+      }
+
+      if (protectedPath) {
+        request = await limitRequestBody(request, url.pathname === '/api/login' ? 4096 : 1024 * 1024);
+        await getInitializedDatabase(env);
+      }
+
+      // 解析邮件域名
+      const MAIL_DOMAINS = String(env.MAIL_DOMAIN || '')
+        .split(/[,\s]+/)
+        .map(d => d.trim())
+        .filter(Boolean);
+
+      // 使用单例路由器处理请求
+      const router = getRouter();
+
+      // 尝试使用路由器处理请求
+      const routeResponse = await router.handle(request, { request, env, ctx });
+      if (routeResponse) {
+        if (url.pathname !== '/api/site-config') routeResponse.headers.set('Cache-Control', 'no-store');
+        if (!['/api/login', '/api/logout', '/api/site-config'].includes(url.pathname)) {
+          securityEvent('api_access', { method: request.method, path: auditPath(url.pathname), status: routeResponse.status, actor: request.securityActor || 'anonymous', ray: request.headers.get('CF-Ray') || undefined });
+        }
+        return addSecurityHeaders(routeResponse);
+      }
+
+      // 使用单例资源管理器处理静态资源请求
+      const assetManager = getAssetManager();
+      const assetResponse = await assetManager.handleAssetRequest(request, env, MAIL_DOMAINS);
+      return addSecurityHeaders(assetResponse);
     } catch (error) {
-      console.error('数据库连接失败:', error.message);
-      return new Response('数据库连接失败，请检查配置', { status: 500 });
+      if (error instanceof RangeError) return addSecurityHeaders(new Response('Request body too large', { status: 413, headers: { 'Cache-Control': 'no-store' } }));
+      console.error('Request handling failed:', error.name);
+      return addSecurityHeaders(new Response('服务暂不可用', { status: 500, headers: { 'Cache-Control': 'no-store' } }));
     }
-
-    // 解析邮件域名
-    const MAIL_DOMAINS = String(env.MAIL_DOMAIN || '')
-      .split(/[,\s]+/)
-      .map(d => d.trim())
-      .filter(Boolean);
-
-    // 使用单例路由器处理请求
-    const router = getRouter();
-
-    // 尝试使用路由器处理请求
-    const routeResponse = await router.handle(request, { request, env, ctx });
-    if (routeResponse) {
-      return addSecurityHeaders(routeResponse);
-    }
-
-    // 使用单例资源管理器处理静态资源请求
-    const assetManager = getAssetManager();
-    const assetResponse = await assetManager.handleAssetRequest(request, env, MAIL_DOMAINS);
-    return addSecurityHeaders(assetResponse);
   },
 
   /**
@@ -114,6 +132,7 @@ export default {
    * @returns {Promise<void>}
    */
   async email(message, env, ctx) {
+    if (message.rawSize > 10 * 1024 * 1024) { message.setReject('Message exceeds 10 MiB'); return; }
     const runtimeConfig = inspectRuntimeConfig(env);
     if (!runtimeConfig.ok) {
       console.error('邮件处理终止：运行时配置缺失', runtimeConfig.missingRequiredKeys);
@@ -197,7 +216,7 @@ export default {
           await r2.put(objectKey, new Uint8Array(rawBuffer), { httpMetadata: { contentType: 'message/rfc822' } });
         }
       } catch (e) {
-        console.error('R2 put failed:', e);
+        console.error('R2 put failed:', e?.name || 'Error');
       }
 
       // 生成预览和验证码
@@ -256,7 +275,7 @@ export default {
         objectKey || ''
       ).run();
     } catch (err) {
-      console.error('Email event handling error:', err);
+      console.error('Email event handling error:', err?.name || 'Error');
     }
   }
 };

@@ -5,9 +5,6 @@
 
 import { clearExpiredCache } from '../utils/cache.js';
 
-// 初始化状态标志（全局共享，Worker 生命周期内有效）
-let _isFirstInit = true;
-
 /**
  * 轻量级数据库初始化（仅在首次启动时检查）
  * @param {object} db - 数据库连接对象
@@ -18,16 +15,13 @@ export async function initDatabase(db) {
     // 清理过期缓存
     clearExpiredCache();
     
-    // 仅首次启动时执行完整初始化
-    if (_isFirstInit) {
-      await performFirstTimeSetup(db);
-      _isFirstInit = false;
-    }
-    
+    // getInitializedDatabase shares this promise across concurrent requests.
+    await performFirstTimeSetup(db);
+
     // 每次都确保外键约束开启
     await db.exec(`PRAGMA foreign_keys = ON;`);
   } catch (error) {
-    console.error('数据库初始化失败:', error);
+    console.error('数据库初始化失败:', error?.name || 'Error');
     throw error;
   }
 }
@@ -38,6 +32,8 @@ export async function initDatabase(db) {
  * @returns {Promise<void>}
  */
 async function performFirstTimeSetup(db) {
+  await db.exec('CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_login_attempts_window ON login_attempts(window_start);');
   // 快速检查：如果所有必要表存在，执行字段迁移后返回
   try {
     await db.prepare('SELECT 1 FROM mailboxes LIMIT 1').all();
@@ -112,7 +108,7 @@ async function migrateMailboxesFields(db) {
       console.log('已添加 mailboxes.is_favorite 字段');
     }
   } catch (error) {
-    console.error('mailboxes 字段迁移失败:', error);
+    console.error('mailboxes 字段迁移失败:', error?.name || 'Error');
     // 不抛出异常，允许继续运行
   }
 }

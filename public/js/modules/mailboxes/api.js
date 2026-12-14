@@ -66,7 +66,7 @@ export async function deleteMailbox(address) {
 }
 
 /**
- * 重置邮箱密码（恢复为默认密码）
+ * 重置邮箱密码（清除密码并禁用独立登录）
  * @param {string} address - 邮箱地址
  * @returns {Promise<Response>}
  */

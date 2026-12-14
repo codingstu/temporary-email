@@ -103,3 +103,5 @@ Thumbs.db
 /asset/bookmarks_2025_9_5.html
 
 eml
+# Local browser verification
+.playwright-cli/

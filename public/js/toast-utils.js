@@ -1,3 +1,4 @@
+const escapeToastText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 /**
  * 统一Toast工具模块 - 高内聚低耦合设计
  * 
@@ -93,7 +94,7 @@ async function showToast(message, type = 'info', duration = 3000) {
     const html = tpl
       .replace('{{type}}', String(type || 'info'))
       .replace('{{icon}}', icon)
-      .replace('{{message}}', String(message || ''));
+      .replace('{{message}}', escapeToastText(message));
     
     const wrapper = document.createElement('div');
     wrapper.innerHTML = html;
@@ -125,7 +126,7 @@ async function showToast(message, type = 'info', duration = 3000) {
     // 降级到简易toast
     const div = document.createElement('div');
     div.className = `toast-item ${type}`;
-    div.innerHTML = `<span class="toast-icon">${ICON_MAP[type] || ICON_MAP.info}</span><span class="toast-message">${message}</span>`;
+    div.innerHTML = `<span class="toast-icon">${ICON_MAP[type] || ICON_MAP.info}</span><span class="toast-message">${escapeToastText(message)}</span>`;
     
     const container = ensureToastContainer();
     container.appendChild(div);

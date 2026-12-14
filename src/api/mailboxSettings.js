@@ -14,12 +14,12 @@ import { isValidEmail } from '../utils/common.js';
  */
 async function canUserAccessMailbox(db, user, mailboxId) {
   // strictAdmin 和 admin 有全部权限
-  if (user.role === 'strictAdmin' || user.role === 'admin') {
+  if (user.role === 'strictAdmin') {
     return true;
   }
   
   // 普通用户检查邮箱所有权
-  if (user.role === 'user' && user.id) {
+  if (['user', 'admin'].includes(user.role) && user.id) {
     const res = await db.prepare(
       'SELECT 1 FROM user_mailboxes WHERE user_id = ? AND mailbox_id = ? LIMIT 1'
     ).bind(user.id, mailboxId).all();
@@ -89,7 +89,7 @@ export async function handleSetForward(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('设置转发失败:', error);
+    console.error('设置转发失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '设置转发失败' }), { status: 500 });
   }
 }
@@ -143,7 +143,7 @@ export async function handleToggleFavorite(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('切换收藏失败:', error);
+    console.error('切换收藏失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '切换收藏失败' }), { status: 500 });
   }
 }
@@ -189,7 +189,7 @@ export async function handleBatchFavorite(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('批量设置收藏失败:', error);
+    console.error('批量设置收藏失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '批量设置收藏失败' }), { status: 500 });
   }
 }
@@ -240,7 +240,7 @@ export async function handleBatchForward(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('批量设置转发失败:', error);
+    console.error('批量设置转发失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '批量设置转发失败' }), { status: 500 });
   }
 }
@@ -293,7 +293,7 @@ export async function handleBatchFavoriteByAddress(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('批量设置收藏失败:', error);
+    console.error('批量设置收藏失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '批量设置收藏失败' }), { status: 500 });
   }
 }
@@ -351,7 +351,7 @@ export async function handleBatchForwardByAddress(req, env) {
     }), { status: 200 });
     
   } catch (error) {
-    console.error('批量设置转发失败:', error);
+    console.error('批量设置转发失败:', error?.name || 'Error');
     return new Response(JSON.stringify({ error: '批量设置转发失败' }), { status: 500 });
   }
 }

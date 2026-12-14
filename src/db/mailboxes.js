@@ -124,7 +124,7 @@ export async function checkMailboxOwnership(db, address, userId = null) {
  * @returns {Promise<object>} 包含is_pinned状态的对象
  * @throws {Error} 当邮箱地址无效、用户未登录或邮箱不存在时抛出异常
  */
-export async function toggleMailboxPin(db, address, userId) {
+export async function toggleMailboxPin(db, address, userId, allowCreate = false) {
   const normalized = String(address || '').trim().toLowerCase();
   if (!normalized) throw new Error('无效的邮箱地址');
   const uid = Number(userId || 0);
@@ -141,6 +141,7 @@ export async function toggleMailboxPin(db, address, userId) {
   const umRes = await db.prepare('SELECT id, is_pinned FROM user_mailboxes WHERE user_id = ? AND mailbox_id = ? LIMIT 1')
     .bind(uid, mailboxId).all();
   if (!umRes.results || umRes.results.length === 0){
+    if (!allowCreate) throw new Error('无权操作此邮箱');
     // 若尚未存在关联记录（例如严格管理员未分配该邮箱），则创建一条仅用于个人置顶的关联
     await db.prepare('INSERT INTO user_mailboxes (user_id, mailbox_id, is_pinned) VALUES (?, ?, 1)')
       .bind(uid, mailboxId).run();
@@ -167,7 +168,7 @@ export async function getTotalMailboxCount(db) {
       return result?.results?.[0]?.count || 0;
     });
   } catch (error) {
-    console.error('获取系统邮箱总数失败:', error);
+    console.error('获取系统邮箱总数失败:', error?.name || 'Error');
     return 0;
   }
 }

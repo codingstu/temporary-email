@@ -6,7 +6,9 @@
 import { Router, createJwt, buildSessionCookie, verifyMailboxLogin, authMiddleware } from '../middleware/index.js';
 import { handleApiRequest } from '../api/index.js';
 import { getDatabaseWithValidation } from '../db/index.js';
-import { verifyPassword } from '../utils/common.js';
+import { verifyPassword, hashPassword } from '../utils/common.js';
+import { sessionCredentialVersion } from '../middleware/auth.js';
+import { checkLoginLimit, securityEvent } from '../middleware/login-protection.js';
 import { handleEmailReceive } from '../email/receiver.js';
 
 /**
@@ -42,6 +44,24 @@ export function createRouter() {
         return new Response('用户名或密码不能为空', { status: 400 });
       }
 
+      if (name.length > 254 || password.length > 1024) return new Response('Bad Request', { status: 400 });
+      let limit;
+      try {
+        limit = await checkLoginLimit(DB, request, name, JWT_TOKEN);
+      } catch (_) {
+        return new Response('登录保护暂不可用', { status: 503 });
+      }
+      if (!limit.allowed) {
+        securityEvent('login_limited', { account: limit.accountKey, client: limit.clientKey });
+        return new Response('登录过于频繁，请稍后重试', { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } });
+      }
+      const issueSession = async (identity, credential) => {
+        const credentialVersion = await sessionCredentialVersion(credential, JWT_TOKEN);
+        const token = await createJwt(JWT_TOKEN, { ...identity, credentialVersion }, SESSION_EXPIRE_DAYS);
+        securityEvent('login_success', { role: identity.role, account: limit.accountKey, client: limit.clientKey });
+        return token;
+      };
+
       // 1) 管理员
       if (name === ADMIN_NAME && ADMIN_PASSWORD && password === ADMIN_PASSWORD) {
         let adminUserId = 0;
@@ -58,7 +78,7 @@ export function createRouter() {
           adminUserId = 0;
         }
 
-        const token = await createJwt(JWT_TOKEN, { role: 'admin', username: ADMIN_NAME, userId: adminUserId }, SESSION_EXPIRE_DAYS);
+        const token = await issueSession({ role: 'admin', username: ADMIN_NAME, userId: adminUserId }, ADMIN_PASSWORD);
         const headers = new Headers({ 'Content-Type': 'application/json' });
         headers.set('Set-Cookie', buildSessionCookie(token, request.url, SESSION_EXPIRE_DAYS));
         return new Response(JSON.stringify({ success: true, role: 'admin', can_send: 1, mailbox_limit: 9999 }), { headers });
@@ -66,7 +86,7 @@ export function createRouter() {
 
       // 2) 访客
       if (name === 'guest' && GUEST_PASSWORD && password === GUEST_PASSWORD) {
-        const token = await createJwt(JWT_TOKEN, { role: 'guest', username: 'guest' }, SESSION_EXPIRE_DAYS);
+        const token = await issueSession({ role: 'guest', username: 'guest' }, GUEST_PASSWORD);
         const headers = new Headers({ 'Content-Type': 'application/json' });
         headers.set('Set-Cookie', buildSessionCookie(token, request.url, SESSION_EXPIRE_DAYS));
         return new Response(JSON.stringify({ success: true, role: 'guest' }), { headers });
@@ -79,8 +99,14 @@ export function createRouter() {
           const row = results[0];
           const ok = await verifyPassword(password, row.password_hash || '');
           if (ok) {
+            if (/^[a-f0-9]{64}$/i.test(row.password_hash)) {
+              row.password_hash = await hashPassword(password);
+              await DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(row.password_hash, row.id).run();
+            }
             const role = (row.role === 'admin') ? 'admin' : 'user';
-            const token = await createJwt(JWT_TOKEN, { role, username: name, userId: row.id }, SESSION_EXPIRE_DAYS);
+            // The configured administrator is authenticated exclusively by its environment password.
+            if (name === ADMIN_NAME) return new Response('用户名或密码错误', { status: 401 });
+            const token = await issueSession({ role, username: name, userId: row.id }, row.password_hash);
             const headers = new Headers({ 'Content-Type': 'application/json' });
             headers.set('Set-Cookie', buildSessionCookie(token, request.url, SESSION_EXPIRE_DAYS));
             const canSend = role === 'admin' ? 1 : (row.can_send ? 1 : 0);
@@ -98,12 +124,12 @@ export function createRouter() {
         if (emailRegex.test(name)) {
           const mailboxInfo = await verifyMailboxLogin(name, password, DB);
           if (mailboxInfo) {
-            const token = await createJwt(JWT_TOKEN, {
+            const token = await issueSession({
               role: 'mailbox',
               username: name,
               mailboxId: mailboxInfo.id,
               mailboxAddress: mailboxInfo.address
-            }, SESSION_EXPIRE_DAYS);
+            }, mailboxInfo.passwordHash);
             const headers = new Headers({ 'Content-Type': 'application/json' });
             headers.set('Set-Cookie', buildSessionCookie(token, request.url, SESSION_EXPIRE_DAYS));
             return new Response(JSON.stringify({
@@ -119,6 +145,7 @@ export function createRouter() {
         // 继续
       }
 
+      securityEvent('login_failed', { account: limit.accountKey, client: limit.clientKey });
       return new Response('用户名或密码错误', { status: 401 });
     } catch (_) {
       return new Response('Bad Request', { status: 400 });
@@ -206,8 +233,9 @@ export function createRouter() {
   router.post('/receive', async (context) => {
     const { request, env, authPayload } = context;
 
-    if (authPayload === false) {
-      return new Response('Unauthorized', { status: 401 });
+    const adminName = String(env.ADMIN_NAME || 'admin').trim().toLowerCase();
+    if (!authPayload || authPayload.role !== 'admin' || ![adminName, '__root__'].includes(authPayload.username)) {
+      return new Response('Forbidden', { status: 403 });
     }
 
     let DB;

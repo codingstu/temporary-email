@@ -3,7 +3,7 @@
  * @module email/receiver
  */
 
-import { extractEmail } from '../utils/common.js';
+import { extractEmail, isValidEmail } from '../utils/common.js';
 import { getOrCreateMailboxId } from '../db/index.js';
 import { parseEmailBody, extractVerificationCode } from './parser.js';
 
@@ -25,6 +25,12 @@ export async function handleEmailReceive(request, db, env) {
 
     const mailbox = extractEmail(to);
     const sender = extractEmail(from);
+    const domains = String(env.MAIL_DOMAIN || '').toLowerCase().split(/[,\s]+/).filter(Boolean);
+    if (![to, from, subject].every(value => !/[\r\n]/.test(value)) ||
+        !isValidEmail(mailbox) || !isValidEmail(sender) || !domains.includes(mailbox.split('@')[1]?.toLowerCase())) {
+      return new Response('无效的邮件头或收件域名', { status: 400 });
+    }
+
     const mailboxId = await getOrCreateMailboxId(db, mailbox);
 
     // 构造简易 EML 并写入 R2
@@ -109,7 +115,7 @@ export async function handleEmailReceive(request, db, env) {
 
     return Response.json({ success: true });
   } catch (error) {
-    console.error('处理邮件时出错:', error);
+    console.error('处理邮件时出错:', error?.name || 'Error');
     return new Response('处理邮件失败', { status: 500 });
   }
 }

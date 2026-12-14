@@ -1,0 +1,11 @@
+{
+  "name": "freemail-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/security.test.js"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

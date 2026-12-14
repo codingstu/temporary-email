@@ -17,6 +17,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Security regression tests
+        run: npm test
+
       - name: Install Wrangler
         run: npm i -g wrangler@latest
 

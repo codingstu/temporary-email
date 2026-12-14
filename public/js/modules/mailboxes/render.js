@@ -72,8 +72,8 @@ export function renderCard(m) {
       ${m.is_favorite ? '<div class="favorite-badge" title="收藏">⭐</div>' : ''}
       ${forward ? `<div class="forward-badge" title="转发到: ${forward}">📤</div>` : ''}
       <div class="line addr" title="${addr}">${addr}</div>
-      <div class="line pwd">${m.password_is_default ? '🔓 默认密码' : '🔐 已设密码'}</div>
-      <div class="line login">${m.can_login ? '✅ 可登录' : '🚫 禁止登录'}</div>
+      <div class="line pwd">${m.password_is_default ? '🔓 未设密码' : '🔐 已设密码'}</div>
+      <div class="line login">${m.can_login && !m.password_is_default ? '✅ 可登录' : '🚫 禁止登录'}</div>
       <div class="line time">${time}</div>
       <div class="actions">
         <button class="btn-icon" data-action="copy" title="复制">📋</button>
@@ -103,7 +103,7 @@ export function renderListItem(m) {
         <div class="addr" title="${addr}">${addr}</div>
         <div class="meta">
           <span class="meta-time">${time}</span>
-          <span class="meta-status meta-pwd" title="${m.password_is_default ? '默认密码' : '已设密码'}">${m.password_is_default ? '🔓' : '🔐'}</span>
+          <span class="meta-status meta-pwd" title="${m.password_is_default ? '未设密码' : '已设密码'}">${m.password_is_default ? '🔓' : '🔐'}</span>
           <span class="meta-status meta-login ${m.can_login ? 'enabled' : 'disabled'}" title="${m.can_login ? '允许登录' : '禁止登录'}">${m.can_login ? '✅' : '🚫'}</span>
           <span class="meta-status meta-fav ${m.is_favorite ? 'active' : ''}" title="${m.is_favorite ? '已收藏' : '未收藏'}">${m.is_favorite ? '⭐' : '☆'}</span>
           ${forward 

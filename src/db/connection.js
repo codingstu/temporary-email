@@ -18,13 +18,6 @@ export async function getDatabaseWithValidation(env) {
     throw new Error('数据库未配置，请检查 wrangler.toml 中的 [[d1_databases]] 绑定');
   }
   
-  // 验证数据库连接
-  try {
-    await db.prepare('SELECT 1').all();
-  } catch (error) {
-    throw new Error(`数据库连接失败: ${error.message}`);
-  }
-  
   return db;
 }
 
@@ -33,14 +26,14 @@ export async function getDatabaseWithValidation(env) {
  * @param {object} env - 环境变量对象
  * @returns {Promise<object>} 初始化后的数据库连接对象
  */
+const initialization = new WeakMap();
+
 export async function getInitializedDatabase(env) {
   const db = await getDatabaseWithValidation(env);
-  
-  // 缓存数据库初始化，避免每次请求重复执行
-  if (!globalThis.__DB_INITED__) {
-    await initDatabase(db);
-    globalThis.__DB_INITED__ = true;
+  if (!initialization.has(db)) {
+    const pending = initDatabase(db).catch(error => { initialization.delete(db); throw error; });
+    initialization.set(db, pending);
   }
-  
+  await initialization.get(db);
   return db;
 }

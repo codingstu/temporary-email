@@ -1,9 +1,10 @@
+import { hashPassword } from '../utils/password.js';
 /**
  * 邮箱管理员 API 模块 - 处理邮箱管理员相关操作
  * @module api/mailboxAdmin
  */
 
-import { getJwtPayload, isStrictAdmin, sha256Hex, errorResponse } from './helpers.js';
+import { getJwtPayload, isStrictAdmin, errorResponse } from './helpers.js';
 import { invalidateMailboxCache, invalidateSystemStatCache } from '../utils/cache.js';
 import { getMailboxIdByAddress } from '../db/index.js';
 import {
@@ -71,7 +72,7 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
       if (!isStrictAdmin(request, options)) return errorResponse('Forbidden', 403);
       const address = String(url.searchParams.get('address') || '').trim().toLowerCase();
       if (!address) return errorResponse('缺少 address 参数', 400);
-      await db.prepare('UPDATE mailboxes SET password_hash = NULL WHERE address = ?').bind(address).run();
+      await db.prepare('UPDATE mailboxes SET password_hash = NULL, can_login = 0 WHERE address = ?').bind(address).run();
       return Response.json({ success: true });
     } catch (e) { return errorResponse('重置失败', 500); }
   }
@@ -118,7 +119,7 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
         return errorResponse('邮箱不存在', 404);
       }
 
-      const newPasswordHash = await sha256Hex(newPassword);
+      const newPasswordHash = await hashPassword(newPassword);
 
       await db.prepare('UPDATE mailboxes SET password_hash = ? WHERE address = ?')
         .bind(newPasswordHash, address).run();
@@ -175,7 +176,7 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
             existingMailboxes.add(row.address);
           }
         } catch (e) {
-          console.error('批量检查邮箱失败:', e);
+          console.error('批量检查邮箱失败:', e?.name || 'Error');
         }
       }
 
@@ -224,7 +225,7 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
             }
           }
         } catch (e) {
-          console.error('批量操作执行失败:', e);
+          console.error('批量操作执行失败:', e?.name || 'Error');
           return errorResponse('批量操作失败: ' + e.message, 500);
         }
       }
@@ -330,14 +331,14 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
         const { verifyPassword } = await import('../utils/common.js');
         currentPasswordValid = await verifyPassword(currentPassword, mailbox.password_hash);
       } else {
-        currentPasswordValid = (currentPassword === mailboxAddress);
+        currentPasswordValid = false;
       }
 
       if (!currentPasswordValid) {
         return errorResponse('当前密码错误', 400);
       }
 
-      const newPasswordHash = await sha256Hex(newPassword);
+      const newPasswordHash = await hashPassword(newPassword);
 
       await db.prepare('UPDATE mailboxes SET password_hash = ? WHERE id = ?')
         .bind(newPasswordHash, mailboxId).run();
@@ -345,7 +346,7 @@ export async function handleMailboxAdminApi(request, db, url, path, options) {
       return Response.json({ success: true, message: '密码修改成功' });
 
     } catch (error) {
-      console.error('修改密码失败:', error);
+      console.error('修改密码失败:', error?.name || 'Error');
       return errorResponse('修改密码失败', 500);
     }
   }

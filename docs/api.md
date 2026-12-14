@@ -15,51 +15,29 @@
 
 ## 认证与权限
 
-### 🔐 根管理员令牌（Root Admin Override）
+### 🔐 管理员 API 凭证
 
-当请求方携带与服务端环境变量 `JWT_TOKEN` 完全一致的令牌时，将跳过会话 Cookie/JWT 校验，直接被识别为最高管理员（strictAdmin）。
+浏览器使用登录后签发的 HttpOnly 会话 Cookie。需要脚本访问时，可在 Dashboard 单独设置至少 32 字符的随机 Secret `ADMIN_API_TOKEN`，默认不开启。
 
-**配置项：**
-- 在 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 中配置 `JWT_TOKEN`
-- 不建议在 `wrangler.toml` 添加 `[vars]`（Git 集成部署时可能覆盖 Dashboard Variables/Secrets）
-
-**令牌携带方式（任选其一）：**
-- Header（标准）：`Authorization: Bearer <JWT_TOKEN>`
-- Header（自定义）：`X-Admin-Token: <JWT_TOKEN>`
-- Query：`?admin_token=<JWT_TOKEN>`
-
-**生效范围：**
-- 所有受保护的后端接口：`/api/*`
-- 会话检查：`GET /api/session`
-- 收信回调：`POST /receive`
-- 管理页服务端访问判定（`/admin`/`/admin.html`）与未知路径的认证判断
-
-**行为说明：**
-- 命中令牌后，鉴权载荷为：`{ role: 'admin', username: '__root__', userId: 0 }`
-- `strictAdmin` 判定对 `__root__` 为 true（与严格管理员等价）
-- 若未携带或不匹配，则回退到原有 Cookie/JWT 会话验证
-
-**使用示例：**
+- `Authorization: Bearer <ADMIN_API_TOKEN>` 或 `X-Admin-Token: <ADMIN_API_TOKEN>`。
+- 生效范围是受保护的后端 `/api/*` 和管理员 HTTP 收信 `/receive`；页面使用会话登录。
+- `JWT_TOKEN` 只用于签名，不能用来调用 API。URL 参数 `admin_token` 已移除，避免进入浏览器历史、代理日志和 Referer。
+- 普通用户及非最高管理员只能访问自己分配的邮箱；邮箱用户只能访问自己的邮箱；访客只使用模拟数据。
 
 ```bash
-# Authorization 头
-curl -H "Authorization: Bearer <JWT_TOKEN>" https://your.domain/api/mailboxes
-
-# X-Admin-Token 头
-curl -H "X-Admin-Token: <JWT_TOKEN>" https://your.domain/api/domains
-
-# Query 参数
-curl "https://your.domain/api/session?admin_token=<JWT_TOKEN>"
+curl -H "Authorization: Bearer <ADMIN_API_TOKEN>" https://your.domain/api/mailboxes
 ```
 
-**安全提示：** 严格保密 `JWT_TOKEN`，并定期更换。
+邮箱独立登录必须同时满足 `can_login=1` 且已设置密码。邮箱地址不再作为默认密码；管理员清除密码会同时关闭独立登录。首次应用此次升级后，需要重新登录。修改密码、降权、删除账号或禁用邮箱登录后，对应旧会话立即失效。
+
+登录窗口为 10 分钟，同一账号最多 10 次、同一 IP 最多 30 次尝试；超出返回 `429` 和 `Retry-After`，限速记录保存在 D1。请求体上限为登录 4 KiB、其他 API 1 MiB，SMTP 邮件上限 10 MiB。HTML 邮件采用隔离 iframe，禁用脚本、表单和远程资源。
 
 ### 用户角色
 
 | 角色 | 说明 |
 |------|------|
 | `strictAdmin` | 最高管理员，完全系统访问权限 |
-| `admin` | 管理员，用户管理和邮箱控制 |
+| `admin` | 非最高管理员仅操作自己分配的邮箱；用户管理由最高管理员执行 |
 | `user` | 普通用户，只能管理分配的邮箱 |
 | `mailbox` | 邮箱用户，只能访问自己的单个邮箱 |
 | `guest` | 访客，只读模拟数据 |
@@ -83,7 +61,7 @@ curl "https://your.domain/api/session?admin_token=<JWT_TOKEN>"
 1. 管理员登录：使用 `ADMIN_NAME` / `ADMIN_PASSWORD` 环境变量
 2. 访客登录：用户名 `guest`，密码为 `GUEST_PASSWORD` 环境变量
 3. 普通用户登录：数据库 `users` 表中的用户
-4. 邮箱登录：使用邮箱地址登录（需启用 `can_login`）
+4. 邮箱登录：使用邮箱地址和已设置的独立密码登录（需启用 `can_login`；未设密码的邮箱不能登录）
 
 **返回示例：**
 ```json

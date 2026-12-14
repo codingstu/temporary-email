@@ -134,11 +134,9 @@ export async function listUsersWithCounts(db, { limit = 50, offset = 0, sort = '
  * @returns {Promise<object>} 分配结果对象
  * @throws {Error} 当邮箱地址无效、用户不存在或达到邮箱上限时抛出异常
  */
-export async function assignMailboxToUser(db, { userId = null, username = null, address }) {
+export async function assignMailboxToUser(db, { userId = null, username = null, address, allowExisting = true }) {
   const normalized = String(address || '').trim().toLowerCase();
   if (!normalized) throw new Error('邮箱地址无效');
-  // 查询或创建邮箱
-  const mailboxId = await getOrCreateMailboxId(db, normalized);
 
   // 获取用户 ID
   let uid = userId;
@@ -150,12 +148,43 @@ export async function assignMailboxToUser(db, { userId = null, username = null, 
     uid = r.results[0].id;
   }
 
+  let mailboxId;
+  if (!allowExisting) {
+    const existing = await db.prepare('SELECT id FROM mailboxes WHERE address = ? LIMIT 1').bind(normalized).first();
+    if (existing) {
+      const own = await db.prepare('SELECT 1 FROM user_mailboxes WHERE user_id = ? AND mailbox_id = ? LIMIT 1').bind(uid, existing.id).first();
+      if (own) return { success: true };
+      throw new Error('邮箱已存在，不能认领');
+    }
+  }
+
   // 使用缓存校验上限
   const quota = await getCachedUserQuota(db, uid);
   if (quota.used >= quota.limit) throw new Error('已达到邮箱上限');
 
+  if (allowExisting) {
+    mailboxId = await getOrCreateMailboxId(db, normalized);
+  } else {
+    const [local, domain] = normalized.split('@');
+    // Only the winner of the unique-address insert may assign this new mailbox.
+    const inserted = await db.prepare(`INSERT INTO mailboxes (address, local_part, domain, last_accessed_at)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(address) DO NOTHING RETURNING id`)
+      .bind(normalized, local, domain).all();
+    mailboxId = inserted.results?.[0]?.id;
+    if (!mailboxId) throw new Error('邮箱已存在，不能认领');
+    invalidateSystemStatCache('total_mailboxes');
+  }
+
   // 绑定（唯一约束避免重复）
-  await db.prepare('INSERT OR IGNORE INTO user_mailboxes (user_id, mailbox_id) VALUES (?, ?)').bind(uid, mailboxId).run();
+  if (allowExisting) {
+    await db.prepare('INSERT OR IGNORE INTO user_mailboxes (user_id, mailbox_id) VALUES (?, ?)').bind(uid, mailboxId).run();
+  } else {
+    const result = await db.prepare(`INSERT INTO user_mailboxes (user_id, mailbox_id)
+      SELECT ?, ? WHERE (SELECT COUNT(*) FROM user_mailboxes WHERE user_id = ?) <
+        (SELECT mailbox_limit FROM users WHERE id = ?)`)
+      .bind(uid, mailboxId, uid, uid).run();
+    if (!result.meta?.changes) throw new Error('已达到邮箱上限');
+  }
   
   // 使缓存失效，下次查询时会重新获取
   invalidateUserQuotaCache(uid);

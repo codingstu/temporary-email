@@ -1,3 +1,4 @@
+import { canAccessMailbox } from './access.js';
 /**
  * 邮箱管理 API 模块
  * @module api/mailboxes
@@ -27,6 +28,9 @@ import { handleMailboxAdminApi } from './mailboxAdmin.js';
  */
 export async function handleMailboxesApi(request, db, mailDomains, url, path, options) {
   const isMock = !!options.mockOnly;
+  if (!isMock && ['/api/mailbox/info', '/api/mailboxes/pin'].includes(path)) {
+    if (!await canAccessMailbox(request, db, options, { address: url.searchParams.get('address') })) return errorResponse('Forbidden', 403);
+  }
 
   // 返回域名列表给前端
   if (path === '/api/domains' && request.method === 'GET') {
@@ -36,8 +40,9 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
   }
 
   // 随机生成邮箱
-  if (path === '/api/generate') {
-    const lengthParam = Number(url.searchParams.get('length') || 0);
+  if (path === '/api/generate' && ['GET', 'POST'].includes(request.method)) {
+    const lengthParam = Number(url.searchParams.get('length') || 8);
+    if (!Number.isInteger(lengthParam) || lengthParam < 8 || lengthParam > 64) return errorResponse('随机邮箱长度必须为8到64', 400);
     const randomId = generateRandomId(lengthParam || undefined);
     const domains = isMock ? MOCK_DOMAINS : (Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')]);
     const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(url.searchParams.get('domainIndex') || 0)));
@@ -48,7 +53,7 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
       try {
         const payload = getJwtPayload(request, options);
         if (payload?.userId) {
-          await assignMailboxToUser(db, { userId: payload.userId, address: email });
+          await assignMailboxToUser(db, { userId: payload.userId, address: email, allowExisting: isStrictAdmin(request, options) });
           return Response.json({ email, expires: Date.now() + 3600000 });
         }
         await getOrCreateMailboxId(db, email);
@@ -90,7 +95,7 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
         const payload = getJwtPayload(request, options);
         const userId = payload?.userId;
         if (userId) {
-          await assignMailboxToUser(db, { userId, address: email });
+          await assignMailboxToUser(db, { userId, address: email, allowExisting: isStrictAdmin(request, options) });
         } else {
           await getOrCreateMailboxId(db, email);
         }
@@ -421,7 +426,7 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
     }
     if (!uid) return errorResponse('未登录', 401);
     try {
-      const result = await toggleMailboxPin(db, address, uid);
+      const result = await toggleMailboxPin(db, address, uid, isStrictAdmin(request, options));
       return Response.json({ success: true, ...result });
     } catch (e) {
       return errorResponse('操作失败: ' + e.message, 500);

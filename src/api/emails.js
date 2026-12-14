@@ -1,3 +1,4 @@
+import { canAccessMailbox, parseEmailIds, mailboxMessageExpired } from './access.js';
 /**
  * 邮件 API 模块
  * @module api/emails
@@ -23,6 +24,31 @@ export async function handleEmailsApi(request, db, url, path, options) {
   const isMailboxOnly = !!options.mailboxOnly;
   const r2 = options.r2;
 
+  // All data paths, including downloads, legacy schema fallbacks and batch queries,
+  // pass through the same ownership check before reading content or mutating rows.
+  if (!isMock && (path === '/api/emails' || path === '/api/emails/batch' || path.startsWith('/api/email/'))) {
+    if (path === '/api/emails') {
+      const address = url.searchParams.get('mailbox');
+      if (!address) return errorResponse('缺少 mailbox 参数', 400);
+      if (!await canAccessMailbox(request, db, options, { address })) return errorResponse('Forbidden', 403);
+    } else {
+      const ids = path === '/api/emails/batch' ? parseEmailIds(url.searchParams.get('ids')) : parseEmailIds(path.split('/')[3]);
+      if (!ids) return errorResponse('无效的邮件ID（最多50封）', 400);
+      const rows = await db.prepare(`SELECT id, mailbox_id, received_at FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+        .bind(...ids).all();
+      if (rows.results.length !== ids.length) return errorResponse('未找到邮件', 404);
+      const allowedMailboxes = new Map();
+      for (const row of rows.results) {
+        if (!allowedMailboxes.has(row.mailbox_id)) {
+          allowedMailboxes.set(row.mailbox_id, await canAccessMailbox(request, db, options, { id: row.mailbox_id }));
+        }
+        if (!allowedMailboxes.get(row.mailbox_id)) return errorResponse('Forbidden', 403);
+        if (request.method === 'GET' && mailboxMessageExpired(row, options)) return errorResponse('邮件已超过24小时访问期限', 404);
+      }
+    }
+  }
+
+
   // 获取邮件列表
   if (path === '/api/emails' && request.method === 'GET') {
     const mailbox = url.searchParams.get('mailbox');
@@ -41,11 +67,11 @@ export async function handleEmailsApi(request, db, url, path, options) {
       let timeParam = [];
       if (isMailboxOnly) {
         const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        timeFilter = ' AND received_at >= ?';
+        timeFilter = ' AND datetime(received_at) >= datetime(?)';
         timeParam = [twentyFourHoursAgo];
       }
       
-      const limit = Math.min(parseInt(url.searchParams.get('limit') || '20', 10), 50);
+      const limit = Math.max(1, Math.min(parseInt(url.searchParams.get('limit') || '20', 10) || 20, 50));
       
       try {
         const { results } = await db.prepare(`
@@ -71,7 +97,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
         return Response.json(results);
       }
     } catch (e) {
-      console.error('查询邮件失败:', e);
+      console.error('查询邮件失败:', e?.name || 'Error');
       return errorResponse('查询邮件失败', 500);
     }
   }
@@ -97,7 +123,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
       let timeParam = [];
       if (isMailboxOnly) {
         const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        timeFilter = ' AND received_at >= ?';
+        timeFilter = ' AND datetime(received_at) >= datetime(?)';
         timeParam = [twentyFourHoursAgo];
       }
       
@@ -142,7 +168,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
         deletedCount
       });
     } catch (e) {
-      console.error('清空邮件失败:', e);
+      console.error('清空邮件失败:', e?.name || 'Error');
       return errorResponse('清空邮件失败', 500);
     }
   }
@@ -177,7 +203,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
       let timeParam = [];
       if (isMailboxOnly) {
         const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        timeFilter = ' AND received_at >= ?';
+        timeFilter = ' AND datetime(received_at) >= datetime(?)';
         timeParam = [twentyFourHoursAgo];
       }
       
@@ -251,7 +277,7 @@ export async function handleEmailsApi(request, db, url, path, options) {
         message: deleted ? '邮件已删除' : '邮件不存在或已被删除'
       });
     } catch (e) {
-      console.error('删除邮件失败:', e);
+      console.error('删除邮件失败:', e?.name || 'Error');
       return errorResponse('删除邮件时发生错误: ' + e.message, 500);
     }
   }

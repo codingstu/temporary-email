@@ -22,10 +22,13 @@ export function extractEmail(addr) {
  * @returns {string} 随机生成的ID字符串
  */
 export function generateRandomId(length = 8) {
+  if (!Number.isInteger(length) || length < 8 || length > 64) throw new Error('随机邮箱长度必须为8到64');
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';
-  for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  while (result.length < length) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(length))) {
+      if (byte < 252 && result.length < length) result += chars[byte % chars.length];
+    }
   }
   return result;
 }
@@ -41,35 +44,4 @@ export function isValidEmail(email) {
   return emailRegex.test(email.trim());
 }
 
-/**
- * 计算文本的SHA-256哈希值并返回十六进制字符串
- * @param {string} text - 需要计算哈希的文本内容
- * @returns {Promise<string>} 十六进制格式的SHA-256哈希值
- */
-export async function sha256Hex(text) {
-  const enc = new TextEncoder();
-  const data = enc.encode(String(text || ''));
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  const bytes = new Uint8Array(digest);
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) {
-    out += bytes[i].toString(16).padStart(2, '0');
-  }
-  return out;
-}
-
-/**
- * 验证原始密码与哈希密码是否匹配
- * @param {string} rawPassword - 原始明文密码
- * @param {string} hashed - 已哈希的密码
- * @returns {Promise<boolean>} 验证结果，true表示密码匹配
- */
-export async function verifyPassword(rawPassword, hashed) {
-  if (!hashed) return false;
-  try {
-    const hex = (await sha256Hex(rawPassword)).toLowerCase();
-    return hex === String(hashed || '').toLowerCase();
-  } catch (_) {
-    return false;
-  }
-}
+export { sha256Hex, verifyPassword, hashPassword } from './password.js';

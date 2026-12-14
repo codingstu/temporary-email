@@ -82,8 +82,7 @@ export function buildRuntimeConfigErrorResponse(runtimeConfig) {
 
 export function buildRuntimeConfigHealthResponse(runtimeConfig) {
   return Response.json({
-    success: runtimeConfig.ok,
-    ...runtimeConfig
+    success: runtimeConfig.ok
   }, {
     status: runtimeConfig.ok ? 200 : 503,
     headers: {

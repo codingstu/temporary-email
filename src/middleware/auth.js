@@ -1,3 +1,6 @@
+import { hashPassword, verifyPassword } from '../utils/password.js';
+export { hashPassword, verifyPassword };
+
 /**
  * 认证中间件模块
  * @module middleware/auth
@@ -50,7 +53,7 @@ export async function createJwt(secret, extraPayload = {}, expireDays = DEFAULT_
  * @returns {Promise<object|false>} 验证成功返回负载对象，失败返回false
  */
 export async function verifyJwt(secret, cookieHeader) {
-  if (!cookieHeader) return false;
+  if (!secret || !cookieHeader) return false;
   const cookie = cookieHeader.split(';').find(c => c.trim().startsWith(`${COOKIE_NAME}=`));
   if (!cookie) return false;
   const token = cookie.split('=')[1];
@@ -67,8 +70,10 @@ export async function verifyJwt(secret, cookieHeader) {
     );
     const valid = await crypto.subtle.verify('HMAC', key, base64UrlDecode(parts[2]), encoder.encode(parts[0] + '.' + parts[1]));
     if (!valid) return false;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    if (header.alg !== 'HS256' || header.typ !== 'JWT') return false;
     const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
-    if (payload.exp <= Math.floor(Date.now() / 1000)) return false;
+    if (!Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return false;
     return payload;
   } catch (_) {
     return false;
@@ -121,12 +126,15 @@ export async function verifyMailboxLogin(emailAddress, password, DB) {
 
       if (mailbox.password_hash) {
         passwordValid = await verifyPassword(password, mailbox.password_hash);
-      } else {
-        passwordValid = (password === email);
       }
 
       if (!passwordValid) {
         return false;
+      }
+
+      if (/^[a-f0-9]{64}$/i.test(mailbox.password_hash)) {
+        mailbox.password_hash = await hashPassword(password);
+        await DB.prepare('UPDATE mailboxes SET password_hash = ? WHERE id = ?').bind(mailbox.password_hash, mailbox.id).run();
       }
 
       await DB.prepare('UPDATE mailboxes SET last_accessed_at = CURRENT_TIMESTAMP WHERE id = ?')
@@ -137,51 +145,16 @@ export async function verifyMailboxLogin(emailAddress, password, DB) {
         address: mailbox.address,
         localPart: mailbox.local_part,
         domain: mailbox.domain,
+        passwordHash: mailbox.password_hash,
         role: 'mailbox'
       };
     }
 
     return false;
   } catch (error) {
-    console.error('Mailbox login verification error:', error);
+    console.error('Mailbox login verification error:', error?.name || 'Error');
     return false;
   }
-}
-
-/**
- * SHA256哈希函数
- */
-async function sha256Hex(text) {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(text);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * 验证密码
- * @param {string} rawPassword - 原始密码
- * @param {string} hashed - 哈希密码
- * @returns {Promise<boolean>} 验证结果
- */
-export async function verifyPassword(rawPassword, hashed) {
-  if (!hashed) return false;
-  try {
-    const hex = (await sha256Hex(rawPassword)).toLowerCase();
-    return hex === String(hashed || '').toLowerCase();
-  } catch (_) {
-    return false;
-  }
-}
-
-/**
- * 生成密码哈希
- * @param {string} password - 原始密码
- * @returns {Promise<string>} 哈希后的密码
- */
-export async function hashPassword(password) {
-  return await sha256Hex(password);
 }
 
 function base64UrlEncode(data) {
@@ -204,101 +177,84 @@ function base64UrlDecode(str) {
  * @param {string} cookieHeader - Cookie头
  * @returns {Promise<boolean|object>} 验证结果
  */
-export async function verifyJwtWithCache(JWT_TOKEN, cookieHeader) {
-  const token = (cookieHeader.split(';').find(s => s.trim().startsWith('iding-session=')) || '').split('=')[1] || '';
-  if (!globalThis.__JWT_CACHE__) globalThis.__JWT_CACHE__ = new Map();
+const jwtCache = new Map();
+const MAX_JWT_CACHE = 256;
 
+export async function verifyJwtWithCache(secret, cookieHeader = '') {
+  if (!secret) return false;
+  const token = (cookieHeader.split(';').find(s => s.trim().startsWith(`${COOKIE_NAME}=`)) || '').split('=')[1] || '';
+  if (!token || token.length > 8192) return false;
   const now = Date.now();
-  for (const [key, value] of globalThis.__JWT_CACHE__.entries()) {
-    if (value.exp <= now) {
-      globalThis.__JWT_CACHE__.delete(key);
-    }
+  const cached = jwtCache.get(token);
+  if (cached?.secret === secret && cached.until > now) return cached.payload;
+  if (cached) jwtCache.delete(token);
+  const payload = await verifyJwt(secret, cookieHeader);
+  if (payload) {
+    if (jwtCache.size >= MAX_JWT_CACHE) jwtCache.delete(jwtCache.keys().next().value);
+    jwtCache.set(token, { secret, payload, until: Math.min(payload.exp * 1000, now + 60000) });
   }
-
-  let payload = false;
-  if (token && globalThis.__JWT_CACHE__.has(token)) {
-    const cached = globalThis.__JWT_CACHE__.get(token);
-    if (cached.exp > now) {
-      payload = cached.payload;
-    } else {
-      globalThis.__JWT_CACHE__.delete(token);
-    }
-  }
-
-  if (!payload) {
-    payload = JWT_TOKEN ? await verifyJwt(JWT_TOKEN, cookieHeader) : false;
-    if (token && payload) {
-      globalThis.__JWT_CACHE__.set(token, { payload, exp: now + 30 * 60 * 1000 });
-    }
-  }
-
   return payload;
 }
 
-/**
- * 检查超级管理员权限覆盖
- * @param {Request} request - HTTP请求对象
- * @param {string} JWT_TOKEN - JWT密钥令牌
- * @returns {object|null} 超级管理员权限对象
- */
-export function checkRootAdminOverride(request, JWT_TOKEN) {
-  try {
-    if (!JWT_TOKEN) return null;
-    const auth = request.headers.get('Authorization') || request.headers.get('authorization') || '';
-    const xToken = request.headers.get('X-Admin-Token') || request.headers.get('x-admin-token') || '';
-    let urlToken = '';
-    try {
-      const u = new URL(request.url);
-      urlToken = u.searchParams.get('admin_token') || '';
-    } catch (_) { }
-    const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (bearer && bearer === JWT_TOKEN) return { role: 'admin', username: '__root__', userId: 0 };
-    if (xToken && xToken === JWT_TOKEN) return { role: 'admin', username: '__root__', userId: 0 };
-    if (urlToken && urlToken === JWT_TOKEN) return { role: 'admin', username: '__root__', userId: 0 };
-    return null;
-  } catch (_) {
-    return null;
+// A separate, opt-in API credential; JWT signing keys and query parameters are never credentials.
+export function checkRootAdminOverride(request, adminApiToken) {
+  if (typeof adminApiToken !== 'string' || adminApiToken.length < 32) return null;
+  const bearer = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  const token = request.headers.get('X-Admin-Token') || bearer;
+  return token === adminApiToken ? { role: 'admin', username: '__root__', userId: 0 } : null;
+}
+
+export async function resolveAuthPayload(request, secret, env) {
+  const payload = await verifyJwtWithCache(secret, request.headers.get('Cookie') || '');
+  if (!payload?.credentialVersion) return false;
+  return !env || await validateSessionIdentity(payload, env) ? payload : false;
+}
+
+export async function sessionCredentialVersion(credential, secret) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode('freemail-session-v2:' + credential)));
+  return Array.from(signature, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function validateSessionIdentity(payload, env) {
+  if (!payload?.credentialVersion) return false;
+  let credential;
+  const adminName = String(env.ADMIN_NAME || 'admin').trim().toLowerCase();
+  if (payload.role === 'admin' && payload.username === adminName) {
+    credential = env.ADMIN_PASSWORD || env.ADMIN_PASS;
+  } else if (payload.role === 'guest' && payload.username === 'guest') {
+    credential = env.GUEST_PASSWORD;
+  } else if (payload.role === 'mailbox' && payload.mailboxId && payload.mailboxAddress) {
+    const row = await env.TEMP_MAIL_DB.prepare('SELECT address, password_hash, can_login FROM mailboxes WHERE id = ?')
+      .bind(payload.mailboxId).first();
+    if (!row?.can_login || !row.password_hash || row.address !== payload.mailboxAddress) return false;
+    credential = row.password_hash;
+  } else if (['user', 'admin'].includes(payload.role) && payload.userId) {
+    const row = await env.TEMP_MAIL_DB.prepare('SELECT username, password_hash, role FROM users WHERE id = ?')
+      .bind(payload.userId).first();
+    if (!row?.password_hash || row.username !== payload.username || row.role !== payload.role) return false;
+    credential = row.password_hash;
   }
+  return !!credential && await sessionCredentialVersion(credential, env.JWT_TOKEN || env.JWT_SECRET || '') === payload.credentialVersion;
 }
 
-/**
- * 解析请求的认证负载信息
- * @param {Request} request - HTTP请求对象
- * @param {string} JWT_TOKEN - JWT密钥令牌
- * @returns {Promise<object|false>} 认证负载对象
- */
-export async function resolveAuthPayload(request, JWT_TOKEN) {
-  const root = checkRootAdminOverride(request, JWT_TOKEN);
-  if (root) return root;
-  return await verifyJwtWithCache(JWT_TOKEN, request.headers.get('Cookie') || '');
-}
-
-/**
- * 认证中间件
- * @param {object} context - 请求上下文
- * @returns {Promise<Response|null>} 认证失败返回401响应
- */
 export async function authMiddleware(context) {
   const { request, env } = context;
   const url = new URL(request.url);
-
-  const publicPaths = ['/api/login', '/api/logout', '/api/site-config', '/receive'];
-  if (publicPaths.includes(url.pathname)) {
-    return null;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    const origin = request.headers.get('Origin');
+    if ((origin && origin !== url.origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+      return new Response('Forbidden', { status: 403 });
+    }
   }
-
-  const JWT_TOKEN = env.JWT_TOKEN || env.JWT_SECRET || '';
-  const root = checkRootAdminOverride(request, JWT_TOKEN);
-  if (root) {
-    context.authPayload = root;
-    return null;
-  }
-
-  const payload = await verifyJwtWithCache(JWT_TOKEN, request.headers.get('Cookie') || '');
-  if (!payload) {
-    return new Response('Unauthorized', { status: 401 });
-  }
-
+  const publicPaths = ['/api/login', '/api/logout', '/api/site-config'];
+  if (publicPaths.includes(url.pathname)) return null;
+  const root = env.ADMIN_API_TOKEN !== (env.JWT_TOKEN || env.JWT_SECRET) ? checkRootAdminOverride(request, env.ADMIN_API_TOKEN) : null;
+  if (root) { context.authPayload = root; request.securityActor = 'root-api'; return null; }
+  const payload = await resolveAuthPayload(request, env.JWT_TOKEN || env.JWT_SECRET || '');
+  if (!payload || !await validateSessionIdentity(payload, env)) return new Response('Unauthorized', { status: 401, headers: { 'Set-Cookie': `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0${url.protocol === 'https:' ? '; Secure' : ''}` } });
   context.authPayload = payload;
+  request.securityActor = `${payload.role}:${payload.userId || payload.mailboxId || 'guest'}`;
   return null;
 }

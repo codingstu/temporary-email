@@ -1,3 +1,4 @@
+import { renderEmailFrame } from '../email-frame.js';
 /**
  * 邮件查看模块
  * @module modules/app/email-viewer
@@ -60,7 +61,7 @@ export async function showEmailDetail(id, elements, api, showToast) {
     }
     
     if (email.html_content) {
-      contentHtml += `<iframe class="email-frame" loading="lazy" sandbox="allow-popups" referrerpolicy="no-referrer" srcdoc="${escapeAttr(email.html_content)}" style="width:100%;min-height:400px;border:none"></iframe>`;
+      contentHtml += renderEmailFrame(email.html_content);
     } else {
       contentHtml += `<pre style="white-space:pre-wrap;word-break:break-word">${escapeHtml(email.content || '')}</pre>`;
     }

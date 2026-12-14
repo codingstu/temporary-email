@@ -223,12 +223,12 @@ export class AssetManager {
     }
 
     if (this.isProtectedPath(pathname)) {
-      const authResult = await this.checkProtectedPathAuth(request, JWT_TOKEN, url);
+      const authResult = await this.checkProtectedPathAuth(request, JWT_TOKEN, url, env);
       if (authResult) return authResult;
     }
 
     if (this.isGuestOnlyPath(pathname)) {
-      const guestResult = await this.checkGuestOnlyPath(request, JWT_TOKEN, url);
+      const guestResult = await this.checkGuestOnlyPath(request, JWT_TOKEN, url, env);
       if (guestResult) return guestResult;
     }
 
@@ -265,7 +265,7 @@ export class AssetManager {
 
   async handleIllegalPath(request, env, JWT_TOKEN) {
     const url = new URL(request.url);
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (payload !== false) {
       if (payload.role === 'mailbox') {
@@ -278,8 +278,8 @@ export class AssetManager {
     return Response.redirect(new URL('/templates/loading.html', url).toString(), 302);
   }
 
-  async checkProtectedPathAuth(request, JWT_TOKEN, url) {
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+  async checkProtectedPathAuth(request, JWT_TOKEN, url, env) {
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (!payload) {
       const loading = new URL('/templates/loading.html', url);
@@ -291,15 +291,17 @@ export class AssetManager {
       return Response.redirect(loading.toString(), 302);
     }
 
-    if (url.pathname.includes('mailbox')) {
+    if (['/mailbox', '/mailbox/', '/mailbox.html', '/html/mailbox.html'].includes(url.pathname)) {
       if (payload.role !== 'mailbox') {
         return Response.redirect(new URL('/', url).toString(), 302);
       }
       if (url.pathname === '/' || url.pathname === '/index.html') {
         return Response.redirect(new URL('/html/mailbox.html', url).toString(), 302);
       }
+    } else if (['/mailboxes.html', '/html/mailboxes.html'].includes(url.pathname)) {
+      if (!['admin', 'user', 'guest'].includes(payload.role)) return Response.redirect(new URL('/', url).toString(), 302);
     } else {
-      const isAllowed = (payload.role === 'admin' || payload.role === 'guest' || payload.role === 'mailbox');
+      const isAllowed = (payload.role === 'admin' || payload.role === 'guest');
       if (!isAllowed) {
         return Response.redirect(new URL('/', url).toString(), 302);
       }
@@ -308,8 +310,8 @@ export class AssetManager {
     return null;
   }
 
-  async checkGuestOnlyPath(request, JWT_TOKEN, url) {
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+  async checkGuestOnlyPath(request, JWT_TOKEN, url, env) {
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (payload !== false) {
       return Response.redirect(new URL('/', url).toString(), 302);
@@ -343,7 +345,7 @@ export class AssetManager {
 
   async handleIndexPage(request, env, mailDomains, JWT_TOKEN) {
     const url = new URL(request.url);
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (payload && payload.role === 'mailbox') {
       return Response.redirect(new URL('/html/mailbox.html', url).toString(), 302);
@@ -376,7 +378,7 @@ export class AssetManager {
 
   async handleAdminPage(request, env, JWT_TOKEN) {
     const url = new URL(request.url);
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (!payload) {
       const loadingReq = new Request(
@@ -387,7 +389,7 @@ export class AssetManager {
       return await injectSiteConfigToResponse(loadingResp, env);
     }
 
-    const isAllowed = (payload.role === 'admin' || payload.role === 'guest' || payload.role === 'mailbox');
+    const isAllowed = (payload.role === 'admin' || payload.role === 'guest');
     if (!isAllowed) {
       return Response.redirect(new URL('/', url).toString(), 302);
     }
@@ -398,7 +400,7 @@ export class AssetManager {
 
   async handleMailboxPage(request, env, JWT_TOKEN) {
     const url = new URL(request.url);
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
 
     if (!payload) {
       const loadingReq = new Request(
@@ -423,7 +425,7 @@ export class AssetManager {
 
   async handleAllMailboxesPage(request, env, JWT_TOKEN) {
     const url = new URL(request.url);
-    const payload = await resolveAuthPayload(request, JWT_TOKEN);
+    const payload = await resolveAuthPayload(request, JWT_TOKEN, env);
     if (!payload) {
       const loadingReq = new Request(
         new URL('/templates/loading.html?redirect=%2Fhtml%2Fmailboxes.html', url).toString(),
@@ -432,7 +434,7 @@ export class AssetManager {
       const loadingResp = await env.ASSETS.fetch(loadingReq);
       return await injectSiteConfigToResponse(loadingResp, env);
     }
-    const isStrictAdmin = (payload.role === 'admin' && (payload.username === '__root__' || payload.username));
+    const isStrictAdmin = ['admin', 'user'].includes(payload.role);
     const isGuest = (payload.role === 'guest');
     if (!isStrictAdmin && !isGuest) {
       return Response.redirect(new URL('/', url).toString(), 302);

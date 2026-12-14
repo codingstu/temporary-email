@@ -31,6 +31,16 @@ export function clearExpiredCache() {
   }
 }
 
+function cacheSet(cache, key, entry) {
+  if (cache.size >= 1000) {
+    for (const [existingKey, value] of cache) {
+      if (value.expiry <= Date.now()) cache.delete(existingKey);
+    }
+    if (cache.size >= 1000) cache.delete(cache.keys().next().value);
+  }
+  cache.set(key, entry);
+}
+
 // ==================== 邮箱ID缓存 ====================
 
 /**
@@ -56,7 +66,7 @@ export async function getCachedMailboxId(db, address) {
   
   if (res.results && res.results.length > 0) {
     const id = res.results[0].id;
-    caches.mailboxId.set(normalized, {
+    cacheSet(caches.mailboxId, normalized, {
       id,
       expiry: now + CACHE_EXPIRY.MAILBOX_ID
     });
@@ -75,7 +85,7 @@ export function updateMailboxIdCache(address, id) {
   const normalized = String(address || '').trim().toLowerCase();
   if (!normalized || !id) return;
   
-  caches.mailboxId.set(normalized, {
+  cacheSet(caches.mailboxId, normalized, {
     id,
     expiry: Date.now() + CACHE_EXPIRY.MAILBOX_ID
   });
@@ -118,7 +128,7 @@ export async function getCachedUserQuota(db, userId) {
     const countRes = await db.prepare('SELECT COUNT(1) AS c FROM user_mailboxes WHERE user_id = ?').bind(userId).all();
     const used = countRes?.results?.[0]?.c || 0;
     
-    caches.userQuota.set(userId, {
+    cacheSet(caches.userQuota, userId, {
       used,
       limit,
       expiry: now + CACHE_EXPIRY.USER_QUOTA
@@ -126,7 +136,7 @@ export async function getCachedUserQuota(db, userId) {
     
     return { used, limit };
   } catch (error) {
-    console.error('获取用户配额失败:', error);
+    console.error('获取用户配额失败:', error?.name || 'Error');
     return { used: 0, limit: 0 };
   }
 }
@@ -161,13 +171,13 @@ export async function getCachedSystemStat(db, key, queryFn) {
   // 执行查询
   try {
     const value = await queryFn(db);
-    caches.systemStat.set(key, {
+    cacheSet(caches.systemStat, key, {
       value,
       expiry: now + CACHE_EXPIRY.SYSTEM_STAT
     });
     return value;
   } catch (error) {
-    console.error('获取系统统计失败:', error);
+    console.error('获取系统统计失败:', error?.name || 'Error');
     return cached?.value ?? null;
   }
 }

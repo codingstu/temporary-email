@@ -1,3 +1,4 @@
+import { renderEmailFrame } from '../email-frame.js';
 /**
  * 邮件详情模块
  * @module modules/mailbox/email-detail
@@ -66,42 +67,12 @@ export function renderEmailDetail(email) {
 }
 
 /**
- * 简单的 HTML 清理（移除危险标签和属性）
+ * 隔离 HTML 邮件，禁止正文在应用页面中执行
  * @param {string} html - 原始 HTML
  * @returns {string}
  */
 export function sanitizeHtml(html) {
-  if (!html) return '';
-  
-  // 创建一个临时容器
-  const temp = document.createElement('div');
-  temp.innerHTML = html;
-  
-  // 移除危险标签
-  const dangerousTags = ['script', 'style', 'iframe', 'object', 'embed', 'form'];
-  dangerousTags.forEach(tag => {
-    const elements = temp.querySelectorAll(tag);
-    elements.forEach(el => el.remove());
-  });
-  
-  // 移除危险属性
-  const dangerousAttrs = ['onclick', 'onerror', 'onload', 'onmouseover', 'onfocus', 'onblur'];
-  const allElements = temp.querySelectorAll('*');
-  allElements.forEach(el => {
-    dangerousAttrs.forEach(attr => {
-      el.removeAttribute(attr);
-    });
-    
-    // 处理 href 和 src 中的 javascript:
-    if (el.hasAttribute('href') && el.getAttribute('href').toLowerCase().startsWith('javascript:')) {
-      el.removeAttribute('href');
-    }
-    if (el.hasAttribute('src') && el.getAttribute('src').toLowerCase().startsWith('javascript:')) {
-      el.removeAttribute('src');
-    }
-  });
-  
-  return temp.innerHTML;
+  return html ? renderEmailFrame(html) : '';
 }
 
 /**
