@@ -2,11 +2,11 @@
 
 一个基于 Cloudflare Workers + D1 + R2 构建的**开源临时邮箱服务**，支持邮件接收、发送、转发、用户管理等完整功能。
 
-**当前版本 V5.1** - 登录限速与站点配置加固
+**当前版本 V5.2** · 邮箱首页支持深浅主题和手机端视图切换
 
 `转发的地址需要在cloudflare Email Addresses中验证`
 
-📖 **[一键部署指南](docs/yijianbushu.md)** | 📬 **[Resend 发件配置](docs/resend.md)** | 📚 **[API 文档](docs/api.md)**
+**[界面预览与使用说明](docs/zhanshi.md)** | 📖 **[一键部署指南](docs/yijianbushu.md)** | 📬 **[Resend 发件配置](docs/resend.md)** | 📚 **[API 文档](docs/api.md)**
 
 ## 功能特性
 
@@ -16,7 +16,7 @@
 | 💌 **邮件功能** | 实时接收 · 自动刷新 · 验证码智能提取 · HTML/纯文本 · 邮件转发 |
 | ✉️ **发件支持** | Resend API 集成 · 多域名密钥 · 批量发送 · 定时发送 · 发件记录 |
 | 👥 **用户管理** | 三层权限模型 · 用户/邮箱分配 · 邮箱单点登录 · 登录权限控制 |
-| 🎨 **现代界面** | 毛玻璃效果 · 响应式设计 · 移动端适配 · 列表/卡片视图 |
+| 🎨 **现代界面** | 首页跟随系统深浅主题 · 可收起的历史侧栏 · 手机端视图切换 · 邮箱总览列表/卡片视图 |
 | ⚡ **技术架构** | Cloudflare Workers · D1 数据库 · R2 存储 · Email Routing |
 
 > 💡 邮箱用户自行修改密码功能默认关闭，如需开启请将 `mailbox.html` 第 77-80 行取消注释。
@@ -24,6 +24,15 @@
 ## 版本历史
 
 <details open>
+<summary><strong>V5.2</strong>（2026-12-15）- 邮箱首页与移动端布局更新</summary>
+
+- 顶栏、侧栏、表单和弹窗跟随系统切换深浅主题，修复深色模式下浅底白字的问题。
+- 将生成设置和当前邮箱分开显示。选择或生成地址后，才显示复制、发信、清空等操作。
+- 在「自定义地址」中填写用户名，按 Enter 创建，按 Esc 取消。手机端可在「生成邮箱」和「历史邮箱」间切换。
+- 从 V5.1 升级无需迁移数据或新增环境变量。参见[界面预览](docs/zhanshi.md)与[发布检查](docs/yijianbushu.md#v52-home)。
+</details>
+
+<details>
 <summary><strong>V5.1</strong>（2026-12-14）- 登录限速与站点配置加固</summary>
 
 - 在访问 D1 前限制突发登录请求，登录成功后退回本次 D1 额度。
@@ -224,7 +233,7 @@ wrangler d1 execute TEMP_MAIL_DB --command "SELECT * FROM mailboxes LIMIT 10"
 
 ## 注意事项
 
-- **静态资源缓存**：更新后在 Cloudflare 控制台 Purge Everything，浏览器强制刷新
+- **静态资源缓存**：更新后若仍显示旧首页，先强制刷新，再按[发布检查](docs/yijianbushu.md#v52-home)核对资源版本
 - **R2/D1 费用**：有免费额度限制，建议定期清理过期邮件
 - **安全**：生产环境务必修改默认的 `ADMIN_PASSWORD` 和 `JWT_TOKEN`
 

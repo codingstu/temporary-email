@@ -173,20 +173,20 @@ export function renderEmailItem(email, isMobile = false) {
     <div class="email-item clickable" onclick="${isSentView ? `showSentEmail(${e.id})` : `showEmail(${e.id})`}">
       <div class="email-meta">
         <span class="meta-from"><span class="meta-label">${metaLabel}</span><span class="meta-from-text">${metaText}</span></span>
-        <span class="email-time"><span class="time-icon">🕐</span>${timeDisplay}</span>
+        <span class="email-time">${timeDisplay}</span>
       </div>
       <div class="email-content">
         <div class="email-main">
           <div class="email-line"><span class="label-chip">主题</span><span class="value-text subject">${subjectText}</span></div>
-          <div class="email-line"><span class="label-chip">内容</span>${hasContent ? `<span class="email-preview value-text">${previewText}</span>` : '<span class="email-preview value-text" style="color:#94a3b8">(暂无预览)</span>'}</div>
+          <div class="email-line"><span class="label-chip">内容</span>${hasContent ? `<span class="email-preview value-text">${previewText}</span>` : '<span class="email-preview value-text">(暂无预览)</span>'}</div>
         </div>
         <div class="email-actions">
           ${isSentView ? `
             <span class="status-badge ${statusClass(e.status)}">${e.status || 'unknown'}</span>
-            <button class="btn btn-danger btn-sm" onclick="deleteSent(${e.id});event.stopPropagation()" title="删除记录"><span class="btn-icon">🗑️</span></button>
+            <button class="btn btn-danger btn-sm" onclick="deleteSent(${e.id});event.stopPropagation()" title="删除记录"><svg class="icon" aria-hidden="true"><use href="#i-delete"/></svg></button>
           ` : `
-            <button class="btn btn-secondary btn-sm" data-code="${listCode || ''}" onclick="copyFromList(event, ${e.id});event.stopPropagation()" title="复制内容或验证码"><span class="btn-icon">📋</span></button>
-            <button class="btn btn-danger btn-sm" onclick="deleteEmail(${e.id});event.stopPropagation()" title="删除邮件"><span class="btn-icon">🗑️</span></button>
+            <button class="btn btn-secondary btn-sm" data-code="${listCode || ''}" onclick="copyFromList(event, ${e.id});event.stopPropagation()" title="复制内容或验证码"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg></button>
+            <button class="btn btn-danger btn-sm" onclick="deleteEmail(${e.id});event.stopPropagation()" title="删除邮件"><svg class="icon" aria-hidden="true"><use href="#i-delete"/></svg></button>
           `}
         </div>
       </div>
@@ -206,7 +206,7 @@ export function renderEmailList(emails, elements, isMobile = false) {
   if (!elements?.list) return pageItems;
 
   if (!Array.isArray(pageItems) || pageItems.length === 0) {
-    elements.list.innerHTML = '<div style="text-align:center;color:#64748b">📭 暂无邮件</div>';
+    elements.list.innerHTML = '<div class="empty-state"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>暂无邮件</div>';
     elements.list.dataset.renderSig = '';
     return pageItems;
   }

@@ -125,9 +125,10 @@ export async function generateNameMailbox(elements, lenRange, domainSelect, api,
  * @param {Function} api - API 函数
  * @param {Function} showToast - 提示函数
  * @param {Function} loadMailboxes - 加载邮箱函数
+ * @param {Function} selectMailbox - 同步当前地址及收件箱
  */
-export async function createCustomMailbox(elements, domainSelect, api, showToast, loadMailboxes) {
-  const { customLocalOverlay, customOverlay } = elements;
+export async function createCustomMailbox(elements, domainSelect, api, showToast, loadMailboxes, selectMailbox) {
+  const { customLocalOverlay } = elements;
   
   try {
     const local = (customLocalOverlay?.value || '').trim();
@@ -146,10 +147,7 @@ export async function createCustomMailbox(elements, domainSelect, api, showToast
     if (!r.ok) throw new Error(await r.text());
     const data = await r.json();
     
-    setCurrentMailbox(data.email);
-    updateEmailDisplay(elements, data.email);
-    if (customOverlay) customOverlay.style.display = 'none';
-    
+    await selectMailbox(data.email);
     showToast('已创建邮箱：' + data.email, 'success');
     await loadMailboxes({ forceFresh: true });
   } catch(e) {
@@ -164,13 +162,10 @@ export async function createCustomMailbox(elements, domainSelect, api, showToast
  */
 export function updateEmailDisplay(elements, address) {
   const { email, emailActions, listCard } = elements;
-  const emailText = document.getElementById('email-text');
-  if (emailText) emailText.textContent = address;
-  else if (email) email.textContent = address;
-  
-  email?.classList.add('has-email');
-  if (emailActions) emailActions.style.display = 'flex';
-  if (listCard) listCard.style.display = 'block';
+  document.getElementById('email-text').textContent = address;
+  email.classList.toggle('has-email', Boolean(address));
+  emailActions.hidden = listCard.hidden = !address;
+  elements.setCustomMode(false);
 }
 
 /**
@@ -249,10 +244,9 @@ export async function deleteMailboxAddress(event, address, elements, api, showTo
       showToast('邮箱已删除', 'success');
       if (getCurrentMailbox() === address) {
         clearCurrentMailbox();
-        if (elements.email) elements.email.textContent = '点击生成邮箱';
-        elements.email?.classList.remove('has-email');
-        if (elements.emailActions) elements.emailActions.style.display = 'none';
-        if (elements.list) elements.list.innerHTML = '';
+        updateEmailDisplay(elements, '');
+        elements.list.replaceChildren();
+        elements.list.dataset.renderSig = '';
         stopAutoRefresh();
       }
       await loadMailboxes({ forceFresh: true });

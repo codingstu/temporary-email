@@ -28,14 +28,14 @@ export function renderMailboxItem(mailbox, isActive = false) {
   const time = formatTs(m.created_at);
   
   return `
-    <div class="mailbox-item ${isPinned} ${activeClass}" onclick="selectMailbox('${address}')">
-      <div class="mailbox-content">
+    <div class="mailbox-item ${isPinned} ${activeClass}">
+      <button class="mailbox-content" title="${address}" onclick="selectMailbox(this.title)">
         <span class="address">${displayAddress}</span>
         <span class="time">${time}</span>
-      </div>
+      </button>
       <div class="mailbox-actions">
-        <button class="btn btn-ghost btn-sm pin" onclick="togglePin(event,'${address}')" title="${m.is_pinned ? '取消置顶' : '置顶'}">${m.is_pinned ? '📌' : '📍'}</button>
-        <button class="btn btn-ghost btn-sm del" onclick="deleteMailbox(event,'${address}')" title="删除">🗑️</button>
+        <button class="icon-button pin" onclick="togglePin(event,'${address}')" title="${m.is_pinned ? '取消置顶' : '置顶'}"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg></button>
+        <button class="icon-button del" onclick="deleteMailbox(event,'${address}')" title="删除"><svg class="icon" aria-hidden="true"><use href="#i-delete"/></svg></button>
       </div>
     </div>`;
 }
@@ -49,7 +49,7 @@ export function renderMailboxList(mailboxes, container) {
   if (!container) return;
   
   if (!mailboxes || mailboxes.length === 0) {
-    container.innerHTML = '<div class="empty-state" style="text-align:center;color:#64748b;padding:20px">暂无邮箱</div>';
+    container.innerHTML = '<div class="empty-state">暂无邮箱</div>';
     return;
   }
   

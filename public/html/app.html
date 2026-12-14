@@ -1,181 +1,159 @@
-<div class="topbar">
-  <div class="brand">
-    <span class="brand-icon">📧</span>
-    <span class="brand-text">临时邮箱</span>
-  </div>
-  <div id="role-badge" class="role-badge" title="欢迎用户："></div>
-  <div class="nav-actions">
-    <a id="repo" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" title="GitHub 开源仓库" style="display:none">
-      <span class="btn-icon">🔗</span>
-      <span class="btn-text">GitHub</span>
-    </a>
-    <a id="admin" class="btn btn-ghost" href="/templates/loading.html?redirect=%2Fadmin.html&status=%E6%AD%A3%E5%9C%A8%E6%A0%A1%E9%AA%8C%E6%9D%83%E9%99%90%E2%80%A6" title="用户管理" style="display:none">
-      <span class="btn-icon">🛠️</span>
-      <span class="btn-text">用户管理</span>
-    </a>
-    <a id="all-mailboxes" class="btn btn-ghost" href="/templates/loading.html?redirect=%2Fhtml%2Fmailboxes.html&status=%E6%AD%A3%E5%9C%A8%E6%89%93%E5%BC%80%E9%82%AE%E7%AE%B1%E6%80%BB%E8%A7%88%E9%A1%B5%E9%9D%A2%E2%80%A6" title="所有邮箱" style="display:none">
-      <span class="btn-icon">📦</span>
-      <span class="btn-text">所有邮箱</span>
-    </a>
-    <button id="logout" class="btn btn-secondary" title="退出登录">
-      <span class="btn-icon">🚪</span>
-      <span class="btn-text">退出登录</span>
-    </button>
-  </div>
-  </div>
-  <div class="toast" id="toast"></div>
-  <div class="container">
-    <div class="sidebar">
-      <div class="sidebar-header">
-        <h3>
-          <span class="sidebar-icon">📨</span>
-          <span class="sidebar-title">历史邮箱</span>
-        </h3>
-        <div class="sidebar-header-actions">
-          <span id="quota" class="quota-display"></span>
-          <button id="sidebar-toggle" class="sidebar-toggle-btn" title="收起侧板">
-            <span id="sidebar-toggle-icon">◀</span>
-          </button>
-          <button id="mb-toggle" class="sidebar-toggle-btn" title="展开/收起历史邮箱">
-            <span id="mb-toggle-icon">▾</span>
-          </button>
-        </div>
-      </div>
-      <div class="sidebar-search">
-        <input id="mb-search" class="input sidebar-search-input" placeholder="搜索历史邮箱" />
-      </div>
-      <div id="mb-list"></div>
-      <div id="mb-loading" style="margin-top:12px"></div>
-      <div id="mb-pager" class="pager" style="display:none;margin-top:16px">
-        <button id="mb-prev" class="btn btn-ghost btn-sm">上一页</button>
-        <span id="mb-page-info" class="muted" style="min-width:100px;text-align:center"></span>
-        <button id="mb-next" class="btn btn-ghost btn-sm">下一页</button>
-      </div>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4.5h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM2.5 6l8.2 6a2.2 2.2 0 0 0 2.6 0l8.2-6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M15 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM16 4a3.5 3.5 0 0 1 0 6.6M18 14a4 4 0 0 1 4 4v2"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 12l3-8h12l3 8v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 12h5l2 3h4l2-3h5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-4-4 4 4-4 4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M13 5l1-1a4.3 4.3 0 0 1 6 6l-4 4a4.3 4.3 0 0 1-6 0M11 19l-1 1a4.3 4.3 0 0 1-6-6l4-4a4.3 4.3 0 0 1 6 0"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h10l-1 2v6l3 3H7l3-3V6zM14 15v6"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></symbol>
+  <symbol id="i-random" viewBox="0 0 24 24"><path d="M3 6h2a5 5 0 0 1 4 2l6 8a5 5 0 0 0 4 2h2m-3-3 3 3-3 3M3 18h2a5 5 0 0 0 4-2l1-1.5m4-5L15 8a5 5 0 0 1 4-2h2m-3-3 3 3-3 3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M15 5l4 4M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M10 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M2 10 22 2l-8 20-3-9zM11 13 22 2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 16-5l2 3m0-6v6h-6M21 13a9 9 0 0 1-16 5l-2-3m0 6v-6h6"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M3 19v-3a7 7 0 0 1 7-7h10m-5-5 5 5-5 5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2a16 16 0 0 0 0 20 16 16 0 0 0 0-20Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg></span>
+      <span class="brand-text">临时邮箱</span>
     </div>
-    <div class="main">
-      <div class="card generate-card">
-        <h2>
-          <span class="card-icon">✨</span>
-          生成临时邮箱
-        </h2>
-        
-        <div class="mailbox-layout">
-          <!-- 左侧：邮箱地址展示 -->
-          <div class="mailbox-display-section">
-            <div class="mailbox-display-content">
-              <div class="section-header">
-                <span class="section-icon">📧</span>
-                <span class="section-title">当前邮箱</span>
-              </div>
-              <div id="email" class="email-display">
-                <span id="email-text" class="email-text"><span class="placeholder-text">点击右侧生成按钮创建邮箱地址</span></span>
-                <div id="custom-overlay" class="custom-overlay" style="display:none">
-                  <input id="custom-local-overlay" class="input custom-input" type="text" placeholder="仅限字母/数字/._-" />
-                  <button id="create-custom-overlay" class="btn btn-primary btn-sm">创建</button>
-                </div>
-              </div>
-            </div>
-            <div class="mailbox-actions" id="email-actions" style="display:none">
-              <button id="copy" class="btn btn-secondary" style="width:100%">
-                <span class="btn-icon">📋</span>
-                <span>复制邮箱 ✨</span>
-              </button>
-              <button id="compose" class="btn btn-primary" style="width:100%">
-                <span class="btn-icon">✉️</span>
-                <span>发邮件</span>
-              </button>
-              <button id="clear" class="btn btn-danger" style="width:100%">
-                <span class="btn-icon">🗑️</span>
-                <span>清空邮件 💥</span>
-              </button>
-              <button id="refresh" class="btn btn-ghost" style="width:100%">
-                <span class="btn-icon">🔄</span>
-                <span>刷新邮件 📬</span>
-              </button>
-              <button id="forward-setting" class="btn btn-ghost" style="width:100%">
-                <span class="btn-icon">↪️</span>
-                <span>转发设置</span>
-              </button>
-              <button id="toggle-favorite" class="btn btn-ghost" style="width:100%">
-                <span class="btn-icon" id="favorite-icon">☆</span>
-                <span id="favorite-text">收藏邮箱</span>
-              </button>
-            </div>
-          </div>
-          
-          <!-- 右侧：邮箱配置 -->
-          <div class="mailbox-config-section">
-            <div class="section-header">
-              <span class="section-icon">⚙️</span>
-              <span class="section-title">邮箱配置</span>
-              <button id="config-toggle" class="sidebar-toggle-btn" title="展开/收起配置">
-                <span id="config-toggle-icon">▾</span>
-              </button>
-            </div>
-            <div class="config-form">
-              <div class="config-item">
-                <label class="config-label">
-                  <span class="label-icon">🌐</span>
-                  <span>邮箱后缀</span>
-                </label>
-                <select id="domain-select" class="select config-select"></select>
-              </div>
-              <div class="config-item">
-                <label class="config-label">
-                  <span class="label-icon">📏</span>
-                  <span>用户名长度</span>
-                </label>
-                <div class="range-container">
-                  <input id="len-range" class="range" type="range" min="8" max="30" step="1" value="8" />
-                  <div class="range-display">
-                    <span id="len-val" class="len-value">8</span>
-                    <span class="len-unit">位</span>
-                  </div>
-                </div>
-              </div>
-               <div class="generate-action">
-                 <div class="generate-buttons" style="display: flex; gap: 8px; margin-bottom: 8px; width: 100%;">
-                   <button id="gen" class="btn btn-generate" style="flex: 1;">
-                     <span class="btn-icon">🎲</span>
-                     <span>随机生成</span>
-                   </button>
-                   <button id="gen-name" class="btn btn-primary" style="flex: 1;" title="使用随机人名生成邮箱">
-                     <span class="btn-icon">👤</span>
-                     <span>随机人名</span>
-                   </button>
-                 </div>
-                 <button id="toggle-custom" class="btn btn-secondary btn-sm" style="width: 100%;" title="自定义邮箱">切换自定义</button>
-               </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="card inbox-card" id="list-card" style="display:none">
-        <div class="listcard-header">
-          <h2 class="listcard-title">
-            <span class="card-icon" id="box-icon">📬</span>
-            <span id="box-title">收件箱</span>
-          </h2>
-          <div class="view-switch">
-            <button id="tab-inbox" class="seg-btn" aria-pressed="true">收件箱</button>
-            <button id="tab-sent" class="seg-btn" aria-pressed="false">发件箱</button>
-          </div>
-          <div id="list-status" class="loading-indicator" style="pointer-events:none" role="status" aria-live="polite">
-            <div id="list-spinner" class="spinner"></div>
-            <span id="list-status-text">加载中…</span>
-          </div>
-        </div>
-        <div class="list-viewport" style="position:relative;contain:layout paint;isolation:isolate;">
-          <div id="list" class="list"></div>
-          <div id="list-pager" class="pager" style="display:none">
-            <button id="prev-page" class="btn btn-ghost btn-sm">上一页</button>
-            <span id="page-info" class="muted" style="min-width:100px;text-align:center"></span>
-            <button id="next-page" class="btn btn-ghost btn-sm">下一页</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <div id="role-badge" class="role-badge" title="欢迎用户："></div>
+    <nav class="nav-actions" aria-label="导航">
+      <a id="repo" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" title="GitHub 开源仓库" style="display:none">
+        <svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>
+        <span class="btn-text">GitHub</span>
+      </a>
+      <a id="admin" class="btn btn-ghost" href="/templates/loading.html?redirect=%2Fadmin.html&status=%E6%AD%A3%E5%9C%A8%E6%A0%A1%E9%AA%8C%E6%9D%83%E9%99%90%E2%80%A6" title="用户管理" style="display:none">
+        <svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>
+        <span class="btn-text">用户管理</span>
+      </a>
+      <a id="all-mailboxes" class="btn btn-ghost" href="/templates/loading.html?redirect=%2Fhtml%2Fmailboxes.html&status=%E6%AD%A3%E5%9C%A8%E6%89%93%E5%BC%80%E9%82%AE%E7%AE%B1%E6%80%BB%E8%A7%88%E9%A1%B5%E9%9D%A2%E2%80%A6" title="所有邮箱" style="display:none">
+        <svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>
+        <span class="btn-text">所有邮箱</span>
+      </a>
+      <button id="logout" class="btn btn-secondary" title="退出登录">
+        <svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg>
+        <span class="btn-text">退出登录</span>
+      </button>
+    </nav>
   </div>
+</header>
+<div class="toast" id="toast"></div>
+<div class="container">
+  <div id="mobile-main-switch" class="view-switch">
+    <button id="m-tab-generate" class="seg-btn" aria-pressed="true">生成邮箱</button>
+    <button id="m-tab-history" class="seg-btn" aria-pressed="false">历史邮箱</button>
+  </div>
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>历史邮箱</h2>
+      <span id="quota"></span>
+      <button id="sidebar-toggle" class="icon-button" title="收起侧栏" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg></button>
+    </div>
+    <label class="sidebar-search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="mb-search" class="input" type="search" placeholder="搜索历史邮箱" aria-label="搜索历史邮箱" />
+    </label>
+    <div id="mb-list"></div>
+    <div id="mb-loading" style="display:none"><span class="spinner"></span></div>
+    <div id="mb-pager" class="pager" style="display:none">
+      <button id="mb-prev" class="btn btn-sm">上一页</button>
+      <span id="mb-page-info"></span>
+      <button id="mb-next" class="btn btn-sm">下一页</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="generate-card">
+      <section class="card mailbox-config-section">
+        <h1>生成邮箱地址</h1>
+        <div class="config-form">
+          <div>
+            <label for="domain-select">邮箱后缀</label>
+            <div class="domain-field">
+              <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><select id="domain-select"></select><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
+            </div>
+          </div>
+          <div class="length-field">
+            <label for="len-range">用户名长度</label>
+            <div class="range-container">
+              <input id="len-range" type="range" min="8" max="30" step="1" value="8" />
+              <output for="len-range"><span id="len-val">8</span> 位</output>
+            </div>
+          </div>
+          <div id="custom-overlay" hidden>
+            <label for="custom-local-overlay">自定义用户名</label>
+            <input class="input" id="custom-local-overlay" maxlength="64" placeholder="字母、数字或 . _ -" />
+          </div>
+        </div>
+        <div class="generate-action">
+          <button id="gen" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-random"/></svg>随机生成</button>
+          <button id="gen-name" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>随机人名</button>
+          <button id="create-custom-overlay" class="btn btn-primary" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>创建邮箱</button>
+          <button id="toggle-custom" class="btn" aria-expanded="false" aria-controls="custom-overlay"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>自定义地址</span></button>
+        </div>
+      </section>
+      <section class="card mailbox-display-section">
+        <button id="mailbox-back" class="btn btn-sm">返回</button>
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>当前邮箱</h2>
+        <div id="email" aria-live="polite">
+          <div class="mailbox-empty">
+            <svg class="plane" viewBox="0 0 256 112" fill="none" aria-hidden="true">
+              <ellipse cx="128" cy="58" rx="74" ry="47" fill="currentColor" opacity=".06"/>
+              <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M17 86c42-2 64-41 43-38-19 3 10 57 60 19" stroke-dasharray="4 5"/>
+                <path opacity=".65" d="M52 23h9m-4.5-4.5v9M205 55h10m-5-5v10M177 91h6m-3-3v6M23 63h5m-2.5-2.5v5"/>
+                <path opacity=".35" d="M70 94h31M80 101h10m107-73h25m-12 6h21M94 28h-9"/>
+              </g>
+              <path fill="#7daeff" d="M85 43 176 12l-24 79-28-23-15 13 2-26z"/>
+              <path fill="#315ec1" d="m111 55 65-43-67 69z"/>
+              <path fill="#a6caff" d="m109 81 10-20 57-49-52 56z"/>
+              <path fill="#5189f4" d="m119 61 57-49-24 79z"/>
+            </svg>
+            <strong>尚未选择邮箱</strong>
+            <p>生成新地址，或从历史邮箱中选择一个地址</p>
+          </div>
+          <span id="email-text"></span>
+        </div>
+        <div class="mailbox-actions" id="email-actions" hidden>
+          <button id="copy" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制邮箱</button>
+          <button id="enter-mailbox" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>进入邮箱</button>
+          <button id="compose" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>发邮件</button>
+          <button id="refresh" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新邮件</button>
+          <button id="forward-setting" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-forward"/></svg>转发设置</button>
+          <button id="toggle-favorite" class="btn" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span id="favorite-text">收藏邮箱</span></button>
+          <button id="clear" class="btn btn-danger"><svg class="icon" aria-hidden="true"><use href="#i-delete"/></svg>清空邮件</button>
+        </div>
+      </section>
+    </div>
+    <section class="card inbox-card" id="list-card" hidden>
+      <div class="listcard-header">
+        <div class="view-switch">
+          <button id="tab-inbox" class="seg-btn" aria-pressed="true">收件箱</button>
+          <button id="tab-sent" class="seg-btn" aria-pressed="false">发件箱</button>
+        </div>
+        <div id="list-status" role="status">
+          <span id="list-spinner" class="spinner"></span>
+          <span id="list-status-text">加载中…</span>
+        </div>
+      </div>
+      <div id="list"></div>
+      <div id="list-pager" class="pager" style="display:none">
+        <button id="prev-page" class="btn btn-sm">上一页</button>
+        <span id="page-info"></span>
+        <button id="next-page" class="btn btn-sm">下一页</button>
+      </div>
+    </section>
+  </main>
+</div>
 
   <div id="footer-slot"></div>
 
@@ -183,10 +161,9 @@
     <div class="modal-card">
       <div class="modal-header">
         <div id="modal-subject">
-          <span class="modal-icon">📧</span>
           <span>邮件详情</span>
         </div>
-        <button id="modal-close" class="close">✕</button>
+        <button id="modal-close" class="close" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
         <div id="modal-content"></div>
@@ -198,10 +175,9 @@
     <div class="modal-card confirm-card">
       <div class="modal-header confirm-header">
         <div>
-          <span class="modal-icon">⚠️</span>
           <span>确认操作</span>
         </div>
-        <button id="confirm-close" class="close">✕</button>
+        <button id="confirm-close" class="close" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body confirm-body">
         <div id="confirm-message" class="confirm-message"></div>
@@ -217,10 +193,9 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <span class="modal-icon">✉️</span>
           <span>新邮件</span>
         </div>
-        <button id="compose-close" class="close">✕</button>
+        <button id="compose-close" class="close" aria-label="关闭">✕</button>
       </div>
       <div class="modal-body">
         <div class="compose-form">
@@ -249,7 +224,3 @@
       </div>
     </div>
   </div>
-
-  
-
-

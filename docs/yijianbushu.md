@@ -43,6 +43,15 @@
 
 可选的 `REPO_URL` 只接受不含用户凭据的 HTTPS 地址，留空或无效会隐藏仓库按钮。
 
+<a id="v52-home"></a>
+#### 5.3 从 V5.1 升级到 V5.2
+
+本次更新只涉及首页前端。沿用现有 Worker、D1、R2 和环境变量，无需执行数据库初始化脚本。
+
+1. 将 `public/` 下的 HTML、CSS 和 JavaScript 随同一版本发布。首页加载 `css/workspace.css`，在宽度不超过 900 像素时额外加载 `css/app-mobile.css`。管理页和独立邮箱页仍使用 `css/app.css`。
+2. 发布后确认 `/css/workspace.css` 和 `/js/app-mobile.js` 均返回 HTTP 200。若页面仍显示旧样式，先强制刷新，再检查是否有缓存规则让旧模板或脚本继续生效。
+3. 登录后对照[界面预览](zhanshi.md)，检查深浅主题、历史邮箱切换、手机端「进入邮箱」和「返回」。完整检查项见[回归清单](regression-checklist.md)。
+
 #### 6. 默认管理员账号为 admin
 
 #### 7. 记得将域名邮箱的 catch-all 绑定到 Worker 上（不绑定无法接收到邮件）
@@ -60,7 +69,7 @@
    - 必填：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`
    - 可选：`WORKER_HEALTH_URL`（用于自动调用 `/api/runtime-config-health`）
 3. 推送到 `main` 自动执行 `wrangler deploy`；运行时变量已是加密 Secret，部署不会触碰它们。
-4. 工作流结束后查看健康检查输出，确保 `success=true`
+4. 工作流结束后查看健康检查输出。若未设置 `WORKER_HEALTH_URL`，工作流会跳过这一步，请直接访问部署域名的 `/api/runtime-config-health`，确认 HTTP 200 且 `success=true`。
 
 #### 9. 上线后必做一次真实收件验证（E2E）
 

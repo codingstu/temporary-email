@@ -85,7 +85,7 @@ try {
     // 恢复原始hash并处理路由
     restoreAndHandleRoute() {
       // 如果有保存的原始hash，先恢复它
-      if (this.originalHash && this.originalHash !== location.hash) {
+      if (this.originalHash && !location.hash) {
         try {
           // 静默恢复hash，不触发hashchange事件
           history.replaceState(null, '', this.originalHash || '#');

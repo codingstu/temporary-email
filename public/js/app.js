@@ -3,6 +3,7 @@
  * @module app
  */
 
+import { initMobileViews } from './app-mobile.js';
 import { cacheGet, cacheSet, setCurrentUserKey, getCurrentUserKey } from './storage.js';
 import { openForwardDialog, toggleFavorite, injectDialogStyles } from './mailbox-settings.js';
 
@@ -51,7 +52,7 @@ const els = {
   email: document.getElementById('email'), gen: document.getElementById('gen'), genName: document.getElementById('gen-name'),
   copy: document.getElementById('copy'), clear: document.getElementById('clear'), list: document.getElementById('list'),
   listCard: document.getElementById('list-card'), tabInbox: document.getElementById('tab-inbox'), tabSent: document.getElementById('tab-sent'),
-  boxTitle: document.getElementById('box-title'), boxIcon: document.getElementById('box-icon'), refresh: document.getElementById('refresh'),
+  refresh: document.getElementById('refresh'),
   logout: document.getElementById('logout'), modal: document.getElementById('email-modal'), modalClose: document.getElementById('modal-close'),
   modalSubject: document.getElementById('modal-subject'), modalContent: document.getElementById('modal-content'),
   mbList: document.getElementById('mb-list'), mbSearch: document.getElementById('mb-search'), mbLoading: document.getElementById('mb-loading'),
@@ -68,10 +69,10 @@ const els = {
   composeHtml: document.getElementById('compose-html') || document.getElementById('compose-body'),
   composeFromName: document.getElementById('compose-from-name'), composeCancel: document.getElementById('compose-cancel'), composeSend: document.getElementById('compose-send'),
   pager: document.getElementById('list-pager'), prevPage: document.getElementById('prev-page'), nextPage: document.getElementById('next-page'), pageInfo: document.getElementById('page-info'),
-  sidebarToggle: document.getElementById('sidebar-toggle'), sidebarToggleIcon: document.getElementById('sidebar-toggle-icon'),
+  sidebarToggle: document.getElementById('sidebar-toggle'),
   sidebar: document.querySelector('.sidebar'), container: document.querySelector('.container'),
   forwardSetting: document.getElementById('forward-setting'), toggleFavorite: document.getElementById('toggle-favorite'),
-  favoriteIcon: document.getElementById('favorite-icon'), favoriteText: document.getElementById('favorite-text')
+  favoriteText: document.getElementById('favorite-text')
 };
 const lenRange = document.getElementById('len-range'), lenVal = document.getElementById('len-val'), domainSelect = document.getElementById('domain-select');
 
@@ -97,7 +98,7 @@ function hideHeaderLoading() {
 
 function showCountdown() {
   if (!els.listLoading) return;
-  if (els.listStatusText) els.listStatusText.textContent = `⏱ ${countdown}s 后刷新`;
+  if (els.listStatusText) els.listStatusText.textContent = `${countdown} 秒后刷新`;
   if (els.listSpinner) els.listSpinner.style.display = 'none';
   els.listLoading.style.display = 'flex';
 }
@@ -108,7 +109,10 @@ async function refresh(force = false) {
   if (!mailbox) return;
   try {
     showHeaderLoading(isFirstLoad() ? '加载中…' : '正在更新…');
-    if (isFirstLoad() && els.list) els.list.innerHTML = '';
+    if (isFirstLoad() && els.list) {
+      els.list.replaceChildren();
+      els.list.dataset.renderSig = '';
+    }
     const url = !isSentViewActive() ? `/api/emails?mailbox=${encodeURIComponent(mailbox)}` : `/api/sent?from=${encodeURIComponent(mailbox)}`;
     const ctrl = new AbortController(); const timeout = setTimeout(() => ctrl.abort(), 8000);
     let emails = [];
@@ -149,12 +153,15 @@ async function loadMailboxes(opts = {}) {
     const r = await api(url); const data = await r.json();
     const list = Array.isArray(data) ? data : (data.list || []); const total = data.total || list.length;
     setLastCount(total); renderMailboxList(list, els.mbList); renderMbPager(els, total);
-    try { const q = document.getElementById('quota'); if (q) q.textContent = `${total} 邮箱`; } catch(_) {}
+    try { const q = document.getElementById('quota'); if (q) q.textContent = String(total); } catch(_) {}
   } catch(_) {}
   finally { setLoading(false); if (els.mbLoading) els.mbLoading.style.display = 'none'; }
 }
 
-function updateMailboxInfoUI(info) { if (!info) return; if (els.favoriteIcon && els.favoriteText) { els.favoriteIcon.textContent = info.is_favorite ? '⭐' : '☆'; els.favoriteText.textContent = info.is_favorite ? '已收藏' : '收藏'; }}
+function updateMailboxInfoUI(info) {
+  els.toggleFavorite.setAttribute('aria-pressed', String(Boolean(info?.is_favorite)));
+  els.favoriteText.textContent = info?.is_favorite ? '已收藏' : '收藏邮箱';
+}
 
 // 全局函数
 window.selectMailbox = (addr) => selectMailboxAddress(addr, els, api, refresh, autoRefreshCallback, updateMailboxInfoUI);
@@ -186,8 +193,16 @@ if (els.modalClose) els.modalClose.onclick = closeEmailModal;
 els.modal?.addEventListener('click', (e) => { if (e.target === els.modal) closeEmailModal(); });
 
 // 视图切换
-if (els.tabInbox) els.tabInbox.onclick = () => { setView(false); els.tabInbox.classList.add('active'); els.tabSent?.classList.remove('active'); if (els.boxTitle) els.boxTitle.textContent = '收件箱'; if (els.boxIcon) els.boxIcon.textContent = '📥'; resetPager(els); refresh(); };
-if (els.tabSent) els.tabSent.onclick = () => { setView(true); els.tabSent.classList.add('active'); els.tabInbox?.classList.remove('active'); if (els.boxTitle) els.boxTitle.textContent = '发件箱'; if (els.boxIcon) els.boxIcon.textContent = '📤'; resetPager(els); refresh(); };
+function switchFolder(sent, restoring = false) {
+  if (restoring && isSentViewActive() === sent) return;
+  setView(sent);
+  els.tabInbox.setAttribute('aria-pressed', String(!sent));
+  els.tabSent.setAttribute('aria-pressed', String(sent));
+  resetPager(els);
+  refresh();
+}
+els.tabInbox.onclick = () => switchFolder(false);
+els.tabSent.onclick = () => switchFolder(true);
 
 // 分页
 if (els.prevPage) els.prevPage.onclick = () => prevPage(refresh);
@@ -202,11 +217,36 @@ if (els.mbSearch) { let t = null; els.mbSearch.oninput = () => { if (t) clearTim
 if (lenRange && lenVal) { lenRange.value = String(getStoredLength()); lenVal.textContent = String(getStoredLength()); updateRangeProgress(lenRange); lenRange.oninput = () => { lenVal.textContent = lenRange.value; saveLength(Number(lenRange.value)); updateRangeProgress(lenRange); };}
 
 // 自定义邮箱
-if (els.toggleCustom) els.toggleCustom.onclick = () => { if (els.customOverlay) { const vis = els.customOverlay.style.display !== 'none'; els.customOverlay.style.display = vis ? 'none' : 'flex'; if (!vis) setTimeout(() => els.customLocalOverlay?.focus(), 50); }};
-if (els.createCustomOverlay) els.createCustomOverlay.onclick = () => createCustomMailbox(els, domainSelect, api, showToast, loadMailboxes);
+function setCustomMode(custom) {
+  els.customOverlay.hidden = els.createCustomOverlay.hidden = !custom;
+  els.gen.hidden = els.genName.hidden = lenRange.closest('.length-field').hidden = custom;
+  els.toggleCustom.setAttribute('aria-expanded', String(custom));
+  els.toggleCustom.querySelector('span').textContent = custom ? '取消自定义' : '自定义地址';
+  if (custom) els.customLocalOverlay.focus();
+}
+els.toggleCustom.onclick = () => setCustomMode(els.customOverlay.hidden);
+els.setCustomMode = setCustomMode;
+els.createCustomOverlay.onclick = () => createCustomMailbox(els, domainSelect, api, showToast, loadMailboxes, window.selectMailbox);
+els.customLocalOverlay.onkeydown = event => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') els.createCustomOverlay.click();
+  if (event.key === 'Escape') els.toggleCustom.click();
+};
 
 // 侧边栏
-if (els.sidebarToggle) { els.sidebarToggle.onclick = () => { els.sidebar?.classList.toggle('collapsed'); els.container?.classList.toggle('sidebar-collapsed'); const c = els.sidebar?.classList.contains('collapsed'); if (els.sidebarToggleIcon) els.sidebarToggleIcon.textContent = c ? '▶' : '◀'; localStorage.setItem('sidebar-collapsed', c ? '1' : '0'); }; if (localStorage.getItem('sidebar-collapsed') === '1') { els.sidebar?.classList.add('collapsed'); els.container?.classList.add('sidebar-collapsed'); if (els.sidebarToggleIcon) els.sidebarToggleIcon.textContent = '▶'; }}
+function setSidebarCollapsed(collapsed) {
+  els.sidebar.classList.toggle('collapsed', collapsed);
+  els.container.classList.toggle('sidebar-collapsed', collapsed);
+  els.sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+  els.sidebarToggle.title = collapsed ? '展开侧栏' : '收起侧栏';
+}
+setSidebarCollapsed(localStorage.getItem('sidebar-collapsed') === '1');
+els.sidebarToggle.onclick = () => {
+  const collapsed = !els.sidebar.classList.contains('collapsed');
+  setSidebarCollapsed(collapsed);
+  localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0');
+};
+const restoreMobileView = initMobileViews(els, switchFolder);
 
 // 转发和收藏
 if (els.forwardSetting) els.forwardSetting.onclick = () => { 
@@ -237,7 +277,7 @@ initCompose(els, api, showToast);
   if (!s) { clearCurrentMailbox(); stopAutoRefresh(); location.replace('/html/login.html'); return; }
   if (s.role === 'guest') { initGuestMode(); if (domainSelect) { domainSelect.innerHTML = '<option value="0">example.com</option>'; domainSelect.disabled = true; } populateDomains(['example.com'], domainSelect); }
   else await loadDomains(domainSelect, api);
-  try { const qr = await api('/api/user/quota'); const q = await qr.json(); const el = document.getElementById('quota'); if (el && q) { el.textContent = isAdmin() ? `${q.total || 0} 邮箱` : `${q.used || 0} / ${q.limit || 0}`; }} catch(_) {}
+  try { const qr = await api('/api/user/quota'); const q = await qr.json(); const el = document.getElementById('quota'); if (el && q) { el.textContent = isAdmin() ? String(q.total || 0) : `${q.used || 0} / ${q.limit || 0}`; }} catch(_) {}
   await loadMailboxes();
   
   // 优先使用 URL 参数中的邮箱，其次使用本地存储的上次邮箱
@@ -252,5 +292,6 @@ initCompose(els, api, showToast);
     if (last) await window.selectMailbox(last);
   }
   
+  restoreMobileView();
   initVisibilityTracking();
 })();

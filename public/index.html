@@ -12,7 +12,7 @@
     <meta http-equiv="Expires" content="0" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="shortcut icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/css/app.css" />
+    <link rel="stylesheet" href="/css/workspace.css" />
     <link rel="stylesheet" href="/css/app-mobile.css" media="(max-width: 900px)" />
     <script src="/js/toast-utils.js"></script>
     <script src="/js/mock.js"></script>
@@ -44,14 +44,6 @@
             s1.type='module'; 
             s1.src='/js/app.js'; 
             document.body.appendChild(s1);
-            try{ 
-              if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ 
-                var sm1=document.createElement('script'); 
-                sm1.type='module'; 
-                sm1.src='/js/app-mobile.js'; 
-                document.body.appendChild(sm1); 
-              } 
-            }catch(_){ }
             return;
           }
           
@@ -71,7 +63,6 @@
                       // 避免跳转到登录页造成页面闪烁
                       try{ sessionStorage.setItem('auth_checked','true'); sessionStorage.setItem('auth_checked_ts', String(Date.now())); }catch(_){ }
                       var s1=document.createElement('script'); s1.type='module'; s1.src='/js/app.js'; document.body.appendChild(s1);
-                      try{ if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ var sm=document.createElement('script'); sm.type='module'; sm.src='/js/app-mobile.js'; document.body.appendChild(sm); } }catch(_){ }
                       return;
                     }
                     return r.json();
@@ -82,21 +73,20 @@
                     try{ sessionStorage.setItem('auth_checked','true'); sessionStorage.setItem('auth_checked_ts', String(Date.now())); }catch(_){ }
                     // 加载应用
                     var s1=document.createElement('script'); s1.type='module'; s1.src='/js/app.js'; document.body.appendChild(s1);
-                    try{ if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ var sm=document.createElement('script'); sm.type='module'; sm.src='/js/app-mobile.js'; document.body.appendChild(sm); } }catch(_){ }
                   })
                   .catch(function(){
                     // 网络错误时，如果有cookie就直接加载应用，让应用内部处理认证状态
                     // 这样避免了网络问题导致的不必要登录页跳转
                     try{ sessionStorage.setItem('auth_checked','true'); sessionStorage.setItem('auth_checked_ts', String(Date.now())); }catch(_){ }
                     var s1=document.createElement('script'); s1.type='module'; s1.src='/js/app.js'; document.body.appendChild(s1);
-                    try{ if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ var sm=document.createElement('script'); sm.type='module'; sm.src='/js/app-mobile.js'; document.body.appendChild(sm); } }catch(_){ }
                   });
                 return;
               }
             }catch(_){ }
             // 显示 loading 界面，同时进行权限检查
             var loadingDiv = document.createElement('div');
-            loadingDiv.innerHTML = '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f8fafc;z-index:9999"><div style="text-align:center"><div style="font-size:3rem;margin-bottom:1rem">📧</div><div style="width:40px;height:40px;border:3px solid rgba(59,130,246,0.2);border-top:3px solid #3b82f6;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto"></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style></div></div>';
+            loadingDiv.className = 'page-loader';
+            loadingDiv.innerHTML = '<span class="spinner" role="status" aria-label="正在加载"></span>';
             document.body.appendChild(loadingDiv);
             
             // 并行进行权限检查
@@ -133,14 +123,6 @@
                   s.type = 'module';
                   s.src = '/js/app.js';
                   document.body.appendChild(s);
-                  try{ 
-                    if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ 
-                      var sm=document.createElement('script'); 
-                      sm.type='module'; 
-                      sm.src='/js/app-mobile.js'; 
-                      document.body.appendChild(sm);
-                    } 
-                  }catch(_){ }
               })
               .catch(function(){ 
                 // 网络错误时跳转到 loading 页面
@@ -170,7 +152,6 @@
                   if (hasCookie) {
                     try{ sessionStorage.setItem('auth_checked','true'); sessionStorage.setItem('auth_checked_ts', String(Date.now())); }catch(_){ }
                     var s1 = document.createElement('script'); s1.type = 'module'; s1.src = '/js/app.js'; document.body.appendChild(s1);
-                    try{ if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ var sm=document.createElement('script'); sm.type='module'; sm.src='/js/app-mobile.js'; document.body.appendChild(sm); } }catch(_){ }
                     return null;
                   }
                   window.location.replace('/html/login.html');
@@ -187,21 +168,12 @@
                 s1.type = 'module';
                 s1.src = '/js/app.js';
                 document.body.appendChild(s1);
-                try{ 
-                  if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ 
-                    var sm=document.createElement('script'); 
-                    sm.type='module'; 
-                    sm.src='/js/app-mobile.js'; 
-                    document.body.appendChild(sm);
-                  } 
-                }catch(_){ }
               })
               .catch(function(){ 
                 // 网络错误时，如果有cookie就直接加载应用
                 if (hasCookie) {
                   try{ sessionStorage.setItem('auth_checked','true'); sessionStorage.setItem('auth_checked_ts', String(Date.now())); }catch(_){ }
                   var s1 = document.createElement('script'); s1.type = 'module'; s1.src = '/js/app.js'; document.body.appendChild(s1);
-                  try{ if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches){ var sm=document.createElement('script'); sm.type='module'; sm.src='/js/app-mobile.js'; document.body.appendChild(sm); } }catch(_){ }
                 } else {
                   window.location.replace('/html/login.html'); 
                 }
